@@ -3,6 +3,10 @@ const mongoose = require('mongoose');
 let memoryServer = null;
 
 const connectDatabase = async () => {
+  if (!process.env.MONGODB_URI && process.env.VERCEL) {
+    throw new Error('MONGODB_URI environment variable is not set in Vercel Project Settings.');
+  }
+
   const uri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/local_service_finder';
   const useMemoryDb = process.env.USE_MEMORY_DB === 'true';
 

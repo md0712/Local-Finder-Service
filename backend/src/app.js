@@ -40,6 +40,18 @@ if (process.env.NODE_ENV === 'development') {
 // Serve uploaded files
 app.use('/uploads', express.static(path.resolve(__dirname, '../../uploads')));
 
+// Health check (before DB middleware so diagnostics work even if DB is unconfigured)
+app.get('/api/health', (req, res) => {
+  res.status(200).json({
+    success: true,
+    status: 'ok',
+    environment: process.env.NODE_ENV || 'development',
+    dbConfigured: Boolean(process.env.MONGODB_URI),
+    dbReadyState: mongoose.connection.readyState,
+    timestamp: new Date().toISOString(),
+  });
+});
+
 // Apply rate limiter to API routes
 app.use('/api', apiLimiter);
 
@@ -61,16 +73,6 @@ app.use('/api', async (req, res, next) => {
   } catch (err) {
     next(err);
   }
-});
-
-// Health check
-app.get('/api/health', (req, res) => {
-  res.status(200).json({
-    success: true,
-    status: 'ok',
-    environment: process.env.NODE_ENV || 'development',
-    timestamp: new Date().toISOString(),
-  });
 });
 
 // API Routes

@@ -1,0 +1,48 @@
+const mongoose = require('mongoose');
+
+let memoryServer = null;
+
+const connectDatabase = async () => {
+  const uri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/local_service_finder';
+  const useMemoryDb = process.env.USE_MEMORY_DB === 'true';
+
+  if (useMemoryDb && process.env.NODE_ENV !== 'production') {
+    const { MongoMemoryServer } = require('mongodb-memory-server');
+    memoryServer = await MongoMemoryServer.create();
+    const memUri = memoryServer.getUri();
+    await mongoose.connect(memUri);
+    console.info(`MongoDB connected (in-memory dev mode): ${memUri}`);
+    return mongoose.connection;
+  }
+
+  try {
+    await mongoose.connect(uri, {
+      serverSelectionTimeoutMS: 5000,
+    });
+    console.info(`MongoDB connected: ${mongoose.connection.host}`);
+    return mongoose.connection;
+  } catch (err) {
+    if (process.env.NODE_ENV === 'development') {
+      console.warn(
+        `Could not connect to MongoDB at ${uri} (${err.message}). Starting in-memory MongoDB fallback for development...`
+      );
+      const { MongoMemoryServer } = require('mongodb-memory-server');
+      memoryServer = await MongoMemoryServer.create();
+      const memUri = memoryServer.getUri();
+      await mongoose.connect(memUri);
+      console.info(`MongoDB connected (in-memory dev fallback): ${memUri}`);
+      return mongoose.connection;
+    }
+    throw err;
+  }
+};
+
+const disconnectDatabase = async () => {
+  await mongoose.disconnect();
+  if (memoryServer) {
+    await memoryServer.stop();
+    memoryServer = null;
+  }
+};
+
+module.exports = { connectDatabase, disconnectDatabase };

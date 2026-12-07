@@ -1,0 +1,16 @@
+const express = require('express');
+const router = express.Router();
+const {
+  geocode,
+  reverseGeocode,
+  searchLocations,
+  getPlaceDetails,
+} = require('../controllers/locationController');
+
+router.get('/geocode', geocode);
+router.get('/reverse', reverseGeocode);
+router.post('/reverse', reverseGeocode);
+router.get('/search', searchLocations);
+router.get('/place-details', getPlaceDetails);
+
+module.exports = router;

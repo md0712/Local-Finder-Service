@@ -19,7 +19,9 @@ import { getInitials } from '../utils/helpers';
 import { formatDate } from '../utils/formatDate';
 import BackButton from '../components/common/BackButton';
 
-const BACKEND_ORIGIN = import.meta.env.VITE_SOCKET_URL || 'http://localhost:8000';
+const BACKEND_ORIGIN =
+  import.meta.env.VITE_SOCKET_URL ||
+  (typeof window !== 'undefined' ? window.location.origin : '');
 
 const resolveMediaUrl = (url) => {
   if (!url) return '';

@@ -1,10 +1,14 @@
 const allowedOrigins = [
   process.env.CLIENT_URL || 'http://localhost:5173',
+  process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null,
+  process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : null,
   'http://localhost:5173',
   'http://localhost:5174',
   'http://127.0.0.1:5173',
   'http://localhost:3000',
-];
+].filter(Boolean);
 
 const corsOptions = {
   origin: (origin, callback) => {

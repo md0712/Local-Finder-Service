@@ -6,6 +6,8 @@ const cookieParser = require('cookie-parser');
 const morgan = require('morgan');
 
 const corsOptions = require('./config/cors');
+const { connectDatabase } = require('./config/database');
+const mongoose = require('mongoose');
 const { apiLimiter } = require('./middleware/rateLimitMiddleware');
 const { notFound, errorHandler } = require('./middleware/errorMiddleware');
 
@@ -40,6 +42,26 @@ app.use('/uploads', express.static(path.resolve(__dirname, '../../uploads')));
 
 // Apply rate limiter to API routes
 app.use('/api', apiLimiter);
+
+// Ensure database connection in serverless environments (e.g. Vercel)
+let dbConnectPromise = null;
+app.use('/api', async (req, res, next) => {
+  if (mongoose.connection.readyState === 1 || process.env.NODE_ENV === 'test') {
+    return next();
+  }
+  try {
+    if (!dbConnectPromise) {
+      dbConnectPromise = connectDatabase().catch((err) => {
+        dbConnectPromise = null;
+        throw err;
+      });
+    }
+    await dbConnectPromise;
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
 
 // Health check
 app.get('/api/health', (req, res) => {

@@ -41,6 +41,15 @@ if (process.env.NODE_ENV === 'development') {
 // Serve uploaded files
 app.use('/uploads', express.static(path.resolve(__dirname, '../../uploads')));
 
+// Root route
+app.get('/', (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: 'Local Service Finder API is running',
+    health: '/api/health',
+  });
+});
+
 // Health check (before DB middleware so diagnostics work even if DB is unconfigured)
 app.get('/api/health', (req, res) => {
   res.status(200).json({

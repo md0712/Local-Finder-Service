@@ -35,7 +35,7 @@ const errorHandler = (err, req, res, next) => {
     message = err.message;
   }
 
-  if (process.env.NODE_ENV === 'development' && statusCode === 500) {
+  if (statusCode >= 500) {
     console.error('Unhandled Error:', err);
   }
 

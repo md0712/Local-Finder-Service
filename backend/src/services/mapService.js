@@ -305,10 +305,44 @@ const getPlaceDetails = async (placeId, sessionToken) => {
   };
 };
 
+const getCurrentLocationByIp = async (clientIp) => {
+  try {
+    const cleanIp =
+      clientIp &&
+      clientIp !== '::1' &&
+      clientIp !== '127.0.0.1' &&
+      !clientIp.startsWith('::ffff:127.')
+        ? clientIp.replace('::ffff:', '')
+        : '';
+    const url = cleanIp
+      ? `http://ip-api.com/json/${encodeURIComponent(cleanIp)}?fields=status,city,regionName,country,lat,lon`
+      : 'http://ip-api.com/json/?fields=status,city,regionName,country,lat,lon';
+
+    const res = await fetch(url);
+    const data = await res.json();
+    if (data?.status === 'success' && data.lat && data.lon) {
+      const formattedAddress = [data.city, data.regionName, data.country]
+        .filter(Boolean)
+        .join(', ');
+      return {
+        detected: true,
+        source: 'ip-geolocation',
+        lat: Number(data.lat),
+        lng: Number(data.lon),
+        city: formattedAddress || data.city || 'Current Location',
+      };
+    }
+  } catch {
+    // ignore and return null
+  }
+  return null;
+};
+
 module.exports = {
   geocodeAddress,
   reverseGeocode,
   calculateDistanceKm,
+  getCurrentLocationByIp,
   searchAddresses,
   getPlaceDetails,
 };

@@ -17,6 +17,8 @@ const Register = () => {
 
   const [role, setRole] = useState(initialRole);
   const [categories, setCategories] = useState([]);
+  const [loadingCategories, setLoadingCategories] = useState(false);
+  const [categoryError, setCategoryError] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -33,15 +35,26 @@ const Register = () => {
     city: 'Bengaluru',
   });
 
-  useEffect(() => {
+  const fetchCategories = () => {
+    setLoadingCategories(true);
+    setCategoryError('');
     serviceService
       .getCategories()
       .then((res) => setCategories(res.categories || []))
-      .catch(() => {});
+      .catch(() => setCategoryError('Unable to load service categories. Please retry.'))
+      .finally(() => setLoadingCategories(false));
+  };
+
+  useEffect(() => {
+    fetchCategories();
   }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (role === 'provider' && !form.categoryId) {
+      toast.error('Please select a service category for your business.');
+      return;
+    }
     setLoading(true);
     try {
       if (role === 'customer') {
@@ -176,32 +189,16 @@ const Register = () => {
 
         {role === 'provider' && (
           <>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">Business Name</label>
-              <input
-                type="text"
-                placeholder="e.g. VoltCare Electricals"
-                value={form.businessName}
-                onChange={(e) => setForm({ ...form, businessName: e.target.value })}
-                className="input-field"
-              />
-            </div>
-
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">Category</label>
-                <select
-                  value={form.categoryId}
-                  onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
+                <label className="mb-1 block text-xs font-semibold text-slate-600">Business Name</label>
+                <input
+                  type="text"
+                  placeholder="e.g. VoltCare Electricals"
+                  value={form.businessName}
+                  onChange={(e) => setForm({ ...form, businessName: e.target.value })}
                   className="input-field"
-                >
-                  <option value="">Select Category</option>
-                  {categories.map((c) => (
-                    <option key={c._id} value={c._id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600">Experience (yrs)</label>
@@ -213,6 +210,46 @@ const Register = () => {
                   className="input-field"
                 />
               </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="provider-category"
+                className="mb-1 block text-xs font-semibold text-slate-600"
+              >
+                Service Category <span className="text-rose-500">*</span>
+              </label>
+              <select
+                id="provider-category"
+                required={role === 'provider'}
+                disabled={loadingCategories}
+                value={form.categoryId}
+                onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
+                className="input-field"
+              >
+                <option value="">
+                  {loadingCategories
+                    ? 'Loading categories...'
+                    : 'Select your business category (e.g. AC Technicians, Plumbers)'}
+                </option>
+                {categories.map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              {categoryError && (
+                <p className="mt-1 text-xs text-rose-600">
+                  {categoryError}{' '}
+                  <button
+                    type="button"
+                    onClick={fetchCategories}
+                    className="font-semibold underline"
+                  >
+                    Retry
+                  </button>
+                </p>
+              )}
             </div>
 
             <div>

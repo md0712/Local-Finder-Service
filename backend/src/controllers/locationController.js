@@ -58,6 +58,26 @@ const searchLocations = asyncHandler(async (req, res) => {
   return res.status(200).json({ success: true, suggestions });
 });
 
+// GET /api/locations/current
+const getCurrentLocation = asyncHandler(async (req, res) => {
+  const forwarded = req.headers['x-forwarded-for'];
+  const clientIp = typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : req.ip;
+  const result = await mapService.getCurrentLocationByIp(clientIp);
+  if (!result) {
+    return res.status(200).json({
+      success: false,
+      detected: false,
+      isApproximate: true,
+      message: 'Could not detect approximate location from IP',
+    });
+  }
+  return res.status(200).json({
+    success: true,
+    isApproximate: true,
+    ...result,
+  });
+});
+
 // GET /api/locations/place-details?placeId=...&sessionToken=...
 const getPlaceDetails = asyncHandler(async (req, res) => {
   const { placeId, sessionToken } = req.query;
@@ -68,6 +88,7 @@ const getPlaceDetails = asyncHandler(async (req, res) => {
 module.exports = {
   geocode,
   reverseGeocode,
+  getCurrentLocation,
   searchLocations,
   getPlaceDetails,
 };

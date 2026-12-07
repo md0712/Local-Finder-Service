@@ -8,7 +8,7 @@ const { sendWelcomeEmail, sendPasswordResetEmail } = require('../services/emailS
 
 // POST /api/auth/register
 const register = asyncHandler(async (req, res) => {
-  const { name, email, phone, password, role = 'customer', address, location } = req.body;
+  const { name, email, phone, password, role = 'customer', address, location, categories, categoryId } = req.body;
 
   if (role === 'admin') {
     throw new ApiError(403, 'Cannot self-register as admin');
@@ -30,9 +30,15 @@ const register = asyncHandler(async (req, res) => {
   });
 
   if (role === 'provider') {
+    const providerCategories = Array.isArray(categories)
+      ? categories
+      : categoryId
+      ? [categoryId]
+      : [];
     await Provider.create({
       user: user._id,
       businessName: `${name} Services`,
+      categories: providerCategories,
       address: address || {},
       location: user.location,
       verificationStatus: 'pending',

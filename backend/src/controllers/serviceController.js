@@ -72,16 +72,18 @@ const getServices = asyncHandler(async (req, res) => {
     results.sort((a, b) => (a.distanceKm ?? 9999) - (b.distanceKm ?? 9999));
   }
 
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.min(50, Math.max(1, Number(limit) || 12));
   const total = results.length;
-  const startIndex = (Number(page) - 1) * Number(limit);
-  const paginated = results.slice(startIndex, startIndex + Number(limit));
+  const startIndex = (safePage - 1) * safeLimit;
+  const paginated = results.slice(startIndex, startIndex + safeLimit);
 
   res.status(200).json({
     success: true,
     count: paginated.length,
     total,
-    page: Number(page),
-    pages: Math.ceil(total / Number(limit)) || 1,
+    page: safePage,
+    pages: Math.ceil(total / safeLimit) || 1,
     services: paginated,
   });
 });

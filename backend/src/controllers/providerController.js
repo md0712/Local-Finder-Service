@@ -103,14 +103,16 @@ const getProviders = asyncHandler(async (req, res) => {
   if (maxPrice) filter.hourlyRate = { $lte: Number(maxPrice) };
   if (featured === 'true') filter.isFeatured = true;
 
-  const skip = (Number(page) - 1) * Number(limit);
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.min(50, Math.max(1, Number(limit) || 12));
+  const skip = (safePage - 1) * safeLimit;
 
   let providers = await Provider.find(filter)
     .populate('user', 'name email phone avatar isActive')
     .populate('categories', 'name slug icon')
     .sort({ rating: -1, completedBookings: -1 })
     .skip(skip)
-    .limit(Number(limit));
+    .limit(safeLimit);
 
   if (search) {
     const q = search.toLowerCase();
@@ -128,8 +130,8 @@ const getProviders = asyncHandler(async (req, res) => {
     success: true,
     count: providers.length,
     total,
-    page: Number(page),
-    pages: Math.ceil(total / Number(limit)),
+    page: safePage,
+    pages: Math.ceil(total / safeLimit) || 1,
     providers,
   });
 });

@@ -36,12 +36,23 @@ const errorHandler = (err, req, res, next) => {
   }
 
   if (statusCode >= 500) {
-    console.error('Unhandled Error:', err);
+    console.error('Unhandled Error:', {
+      method: req.method,
+      endpoint: req.originalUrl,
+      statusCode,
+      message: err.message,
+      stack: err.stack,
+    });
   }
+
+  const safeMessage =
+    statusCode >= 500 && process.env.NODE_ENV === 'production'
+      ? 'Internal Server Error'
+      : String(message).replace(/mongodb(\+srv)?:\/\/[^\s]+/gi, '[REDACTED_URI]');
 
   res.status(statusCode).json({
     success: false,
-    message,
+    message: safeMessage,
     errors: errors.length ? errors : undefined,
     stack: process.env.NODE_ENV === 'development' ? err.stack : undefined,
   });

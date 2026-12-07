@@ -56,10 +56,32 @@ app.get('/api/health', (req, res) => {
     success: true,
     status: 'ok',
     environment: process.env.NODE_ENV || 'development',
-    dbConfigured: Boolean(process.env.MONGODB_URI),
+    dbConfigured: Boolean(process.env.MONGODB_URI || process.env.MONGO_URI),
     dbReadyState: mongoose.connection.readyState,
     timestamp: new Date().toISOString(),
   });
+});
+
+// Dedicated database health check (does not expose credentials)
+app.get('/api/health/db', async (req, res) => {
+  try {
+    await connectDatabase();
+    await mongoose.connection.db.admin().ping();
+    return res.status(200).json({
+      success: true,
+      database: 'connected',
+      readyState: mongoose.connection.readyState,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err) {
+    console.error('[GET /api/health/db] Database health check failed:', err.message);
+    return res.status(503).json({
+      success: false,
+      database: 'disconnected',
+      readyState: mongoose.connection.readyState,
+      message: 'Database connection unavailable',
+    });
+  }
 });
 
 // Apply rate limiter to API routes

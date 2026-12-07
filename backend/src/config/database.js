@@ -2,12 +2,25 @@ const mongoose = require('mongoose');
 
 let memoryServer = null;
 
+const getMongoUri = () =>
+  (process.env.MONGODB_URI || process.env.MONGO_URI || '').trim();
+
 const connectDatabase = async () => {
-  if (!process.env.MONGODB_URI && process.env.VERCEL) {
-    throw new Error('MONGODB_URI environment variable is not set in Vercel Project Settings.');
+  if (mongoose.connection.readyState === 1) {
+    return mongoose.connection;
+  }
+  if (mongoose.connection.readyState === 2) {
+    return mongoose.connection.asPromise();
   }
 
-  const uri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/local_service_finder';
+  const configuredUri = getMongoUri();
+  if (!configuredUri && process.env.VERCEL) {
+    throw new Error(
+      'MONGODB_URI (or MONGO_URI) environment variable is not set in Vercel Project Settings.'
+    );
+  }
+
+  const uri = configuredUri || 'mongodb://127.0.0.1:27017/local_service_finder';
   const useMemoryDb = process.env.USE_MEMORY_DB === 'true';
 
   if (useMemoryDb && process.env.NODE_ENV !== 'production') {

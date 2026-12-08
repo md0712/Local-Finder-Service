@@ -1,19 +1,12 @@
 {
   "name": "local-service-finder",
   "version": "1.0.0",
-  "description": "Full-stack MERN Local Service Finder Web Application connecting customers with nearby verified service professionals.",
+  "description": "Local Service Finder Web Application connecting customers with nearby verified service professionals.",
   "private": true,
   "scripts": {
-    "install:all": "npm install && npm --prefix backend install && npm --prefix frontend install",
-    "dev": "concurrently -n \"BACKEND,FRONTEND\" -c \"blue,magenta\" \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",
-    "dev:backend": "npm --prefix backend run dev",
-    "dev:frontend": "npm --prefix frontend run dev",
-    "build": "npm --prefix frontend run build",
-    "seed": "npm --prefix backend run seed",
-    "test": "npm --prefix backend test"
-  },
-  "devDependencies": {
-    "concurrently": "^9.1.2"
+    "install:all": "npm install && npm --prefix frontend install",
+    "dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build"
   },
   "license": "MIT"
 }

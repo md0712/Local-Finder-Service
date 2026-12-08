@@ -1,16 +1,6 @@
 [build]
-  command = "npm --prefix backend install --omit=dev && npm --prefix frontend install --include=dev && npm --prefix frontend run build"
+  command = "npm --prefix frontend install --include=dev && npm --prefix frontend run build"
   publish = "frontend/dist"
-  functions = "netlify/functions"
-
-[functions]
-  node_bundler = "esbuild"
-  external_node_modules = ["mongodb-memory-server"]
-
-[[redirects]]
-  from = "/api/*"
-  to = "/.netlify/functions/api/api/:splat"
-  status = 200
 
 [[redirects]]
   from = "/*"

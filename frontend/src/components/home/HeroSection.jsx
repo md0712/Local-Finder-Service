@@ -7,7 +7,6 @@ import {
   MapPin,
   LayoutGrid,
   Search,
-  LocateFixed,
   X,
   Loader2,
 } from 'lucide-react';
@@ -25,8 +24,6 @@ const HeroSection = () => {
   const navigate = useNavigate();
   const {
     location,
-    detecting,
-    detectCurrentLocation,
     setManualLocation,
     setSelectedLocation,
   } = useLocationContext();
@@ -92,18 +89,6 @@ const HeroSection = () => {
       toast.success(`Location updated to ${saved.city}`);
     } catch (err) {
       toast.error(err?.message || 'Could not select location');
-    }
-  };
-
-  const handleMobileUseCurrent = async () => {
-    mobileTypedRef.current = false;
-    setMobileDropdown(false);
-    try {
-      const loc = await detectCurrentLocation();
-      setMobileLoc(loc.formattedAddress);
-      toast.success(`Location detected: ${loc.city}`);
-    } catch (err) {
-      toast.error(err?.message || 'Unable to detect your current location.');
     }
   };
 
@@ -242,22 +227,6 @@ const HeroSection = () => {
               <span>Search</span>
             </button>
           </form>
-
-          <button
-            type="button"
-            onClick={handleMobileUseCurrent}
-            disabled={detecting}
-            className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 hover:underline disabled:opacity-60"
-          >
-            {detecting ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <LocateFixed className="h-3.5 w-3.5" />
-            )}
-            <span>
-              {detecting ? 'Detecting your location...' : 'Or use my current location'}
-            </span>
-          </button>
         </div>
 
         {/* Desktop Search Card */}

@@ -1,26 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import {
-  MapPin,
-  Navigation,
-  Loader2,
-  CheckCircle2,
-  AlertCircle,
-  X,
-  RotateCw,
-} from 'lucide-react';
+import { MapPin, Loader2, CheckCircle2, AlertCircle, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useLocationContext } from '../../hooks/useLocation';
 import { locationService } from '../../services/locationService';
 import { useDebounce } from '../../hooks/useDebounce';
 
 const LocationSelector = ({ onLocationUpdated }) => {
-  const {
-    location,
-    detecting,
-    detectCurrentLocation,
-    setManualLocation,
-    setSelectedLocation,
-  } = useLocationContext();
+  const { location, setManualLocation, setSelectedLocation } = useLocationContext();
 
   const initialText =
     location?.source === 'default'
@@ -34,10 +20,8 @@ const LocationSelector = ({ onLocationUpdated }) => {
   const [selectingPlace, setSelectingPlace] = useState(false);
   const [saving, setSaving] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const [pendingPlace, setPendingPlace] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
-  const [searchError, setSearchError] = useState('');
 
   const containerRef = useRef(null);
   const sessionTokenRef = useRef(null);
@@ -47,7 +31,6 @@ const LocationSelector = ({ onLocationUpdated }) => {
 
   const debouncedQuery = useDebounce(inputValue, 300);
 
-  // Keep input synced when global location changes externally
   useEffect(() => {
     if (location?.source !== 'default') {
       const nextDisplay = location?.formattedAddress || location?.city || '';
@@ -59,7 +42,6 @@ const LocationSelector = ({ onLocationUpdated }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location?.formattedAddress, location?.city, location?.source]);
 
-  // Close dropdown on outside click
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (containerRef.current && !containerRef.current.contains(event.target)) {
@@ -78,66 +60,45 @@ const LocationSelector = ({ onLocationUpdated }) => {
     return sessionTokenRef.current;
   }, []);
 
-  // Fetch Google Places Autocomplete suggestions only when user actively types
   useEffect(() => {
     const trimmed = debouncedQuery.trim();
-
-    if (!userTypedRef.current) {
-      return;
-    }
+    if (!userTypedRef.current) return;
 
     if (trimmed.length < 2) {
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
+      if (abortControllerRef.current) abortControllerRef.current.abort();
       setSuggestions([]);
       setSearching(false);
-      setSearchError('');
       lastFetchedQueryRef.current = '';
       return;
     }
 
-    // Prevent duplicate API requests for the exact same query
-    if (trimmed === lastFetchedQueryRef.current && suggestions.length > 0) {
-      return;
-    }
+    if (trimmed === lastFetchedQueryRef.current && suggestions.length > 0) return;
 
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
+    if (abortControllerRef.current) abortControllerRef.current.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
     let active = true;
     const runSearch = async () => {
       setSearching(true);
-      setSearchError('');
       try {
         const token = await ensureSessionToken();
-        const results = await locationService.autocomplete(
-          trimmed,
-          token,
-          controller.signal
-        );
+        const results = await locationService.autocomplete(trimmed, token, controller.signal);
         if (!active || controller.signal.aborted) return;
         lastFetchedQueryRef.current = trimmed;
         setSuggestions(results);
         setDropdownOpen(results.length > 0);
         setActiveIndex(-1);
-      } catch (err) {
+      } catch {
         if (!active || controller.signal.aborted) return;
         setSuggestions([]);
-        setSearchError(err?.message || 'Unable to fetch location suggestions.');
         setDropdownOpen(false);
       } finally {
-        if (active && !controller.signal.aborted) {
-          setSearching(false);
-        }
+        if (active && !controller.signal.aborted) setSearching(false);
       }
     };
 
     runSearch();
-
     return () => {
       active = false;
       controller.abort();
@@ -148,24 +109,18 @@ const LocationSelector = ({ onLocationUpdated }) => {
   const handleSelectSuggestion = async (suggestion) => {
     setErrorMsg('');
     setSuccessMsg('');
-    setSearchError('');
     setSelectingPlace(true);
     setDropdownOpen(false);
     setActiveIndex(-1);
 
     try {
-      const details = await locationService.getPlaceDetails(
-        suggestion,
-        sessionTokenRef.current
-      );
-      // Reset session token after completing a Place Details selection
+      const details = await locationService.getPlaceDetails(suggestion, sessionTokenRef.current);
       sessionTokenRef.current = null;
       lastFetchedQueryRef.current = '';
 
       const savedLoc = setSelectedLocation(details);
       userTypedRef.current = false;
       setInputValue(savedLoc.formattedAddress);
-      setPendingPlace(null);
       setSuggestions([]);
 
       setSuccessMsg(`Location saved: ${savedLoc.formattedAddress}`);
@@ -189,8 +144,7 @@ const LocationSelector = ({ onLocationUpdated }) => {
     e.preventDefault();
     const trimmed = inputValue.trim();
     if (!trimmed) {
-      const msg = 'Please enter or select a city, area, or pincode.';
-      setErrorMsg(msg);
+      setErrorMsg('Please enter or select a city, area, or pincode.');
       setSuccessMsg('');
       return;
     }
@@ -201,24 +155,11 @@ const LocationSelector = ({ onLocationUpdated }) => {
     setSaving(true);
 
     try {
-      let savedLoc;
-      if (pendingPlace && pendingPlace.formattedAddress === trimmed) {
-        savedLoc = setSelectedLocation(pendingPlace);
-      } else {
-        savedLoc = await setManualLocation(trimmed);
-      }
-
+      const savedLoc = await setManualLocation(trimmed);
       userTypedRef.current = false;
       setInputValue(savedLoc.formattedAddress);
-      setPendingPlace(null);
 
-      const labelParts = [savedLoc.city, savedLoc.postalCode].filter(Boolean);
-      const summary =
-        labelParts.length > 0 && labelParts[0] !== savedLoc.formattedAddress
-          ? `${savedLoc.formattedAddress} (${labelParts.join(' - ')})`
-          : savedLoc.formattedAddress;
-
-      setSuccessMsg(`Location saved: ${summary}`);
+      setSuccessMsg(`Location saved: ${savedLoc.formattedAddress}`);
       toast.success(`Location updated to ${savedLoc.city}`);
       onLocationUpdated?.({
         address: savedLoc.formattedAddress,
@@ -235,47 +176,13 @@ const LocationSelector = ({ onLocationUpdated }) => {
     }
   };
 
-  const handleUseCurrentLocation = async () => {
-    setErrorMsg('');
-    setSuccessMsg('');
-    setSearchError('');
-    setDropdownOpen(false);
-    setPendingPlace(null);
-
-    try {
-      const loc = await detectCurrentLocation();
-      userTypedRef.current = false;
-      setInputValue(loc.formattedAddress);
-      setSuggestions([]);
-
-      const accuracyNote =
-        typeof loc.accuracy === 'number' ? ` (±${Math.round(loc.accuracy)} m)` : '';
-      setSuccessMsg(`Current location detected: ${loc.formattedAddress}${accuracyNote}`);
-      toast.success(`Location detected: ${loc.city}`);
-      onLocationUpdated?.({
-        address: loc.formattedAddress,
-        lat: loc.lat,
-        lng: loc.lng,
-        accuracy: loc.accuracy,
-        ...loc,
-      });
-    } catch (err) {
-      const msg =
-        err?.message || 'Unable to detect your current location. Please try again.';
-      setErrorMsg(msg);
-      toast.error(msg);
-    }
-  };
-
   const handleClear = () => {
     userTypedRef.current = false;
     setInputValue('');
-    setPendingPlace(null);
     setSuggestions([]);
     setDropdownOpen(false);
     setErrorMsg('');
     setSuccessMsg('');
-    setSearchError('');
     lastFetchedQueryRef.current = '';
   };
 
@@ -297,97 +204,77 @@ const LocationSelector = ({ onLocationUpdated }) => {
     }
   };
 
-  const isBusy = detecting || saving || selectingPlace;
+  const isBusy = saving || selectingPlace;
 
   return (
     <div ref={containerRef} className="relative w-full space-y-2">
-      <div className="flex flex-col gap-2.5 md:flex-row md:items-stretch">
-        {/* Search Input + Set Location Button */}
-        <form
-          onSubmit={handleSetLocation}
-          className="group relative flex min-h-[50px] flex-1 items-center rounded-2xl border border-stone-200 bg-white p-1.5 shadow-sm transition-all duration-200 hover:border-stone-300 focus-within:border-teal-600 focus-within:ring-4 focus-within:ring-teal-600/10"
-        >
-          <div className="pointer-events-none flex items-center pl-3 pr-2 text-teal-700">
-            {searching || selectingPlace ? (
-              <Loader2 className="h-4 w-4 animate-spin text-teal-700" />
-            ) : (
-              <MapPin className="h-4 w-4 transition-transform duration-200 group-focus-within:scale-110" />
-            )}
-          </div>
-
-          <input
-            type="text"
-            role="combobox"
-            aria-label="Service location"
-            aria-expanded={dropdownOpen}
-            aria-autocomplete="list"
-            value={inputValue}
-            onChange={(e) => {
-              userTypedRef.current = true;
-              setInputValue(e.target.value);
-              setPendingPlace(null);
-              if (errorMsg) setErrorMsg('');
-              if (successMsg) setSuccessMsg('');
-            }}
-            onFocus={() => {
-              if (userTypedRef.current && suggestions.length > 0) {
-                setDropdownOpen(true);
-              }
-            }}
-            onKeyDown={handleKeyDown}
-            placeholder="Enter your city, area, or pincode"
-            className="w-full min-w-0 bg-transparent py-2 pr-2 text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none"
-          />
-
-          {inputValue && !isBusy && (
-            <button
-              type="button"
-              onClick={handleClear}
-              aria-label="Clear location"
-              className="mr-1.5 rounded-full p-1 text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-600"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-
-          <button
-            type="submit"
-            disabled={isBusy}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:bg-teal-800 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-teal-600/30 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
-          >
-            {saving || selectingPlace ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                <span>{selectingPlace ? 'Loading...' : 'Saving...'}</span>
-              </>
-            ) : (
-              <span>Set</span>
-            )}
-          </button>
-        </form>
-
-        {/* Use My Location Button */}
-        <button
-          type="button"
-          onClick={handleUseCurrentLocation}
-          disabled={isBusy}
-          className="inline-flex min-h-[50px] shrink-0 items-center justify-center gap-2 rounded-2xl border border-teal-200 bg-teal-50/70 px-4 py-2.5 text-xs font-semibold text-teal-800 shadow-sm transition-all duration-200 hover:border-teal-300 hover:bg-teal-100/80 active:scale-[0.98] focus:outline-none focus:ring-4 focus:ring-teal-600/10 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
-        >
-          {detecting ? (
+      <form
+        onSubmit={handleSetLocation}
+        className="group relative flex min-h-[50px] w-full items-center rounded-2xl border border-stone-200 bg-white p-1.5 shadow-sm transition-all duration-200 hover:border-stone-300 focus-within:border-teal-600 focus-within:ring-4 focus-within:ring-teal-600/10"
+      >
+        <div className="pointer-events-none flex items-center pl-3 pr-2 text-teal-700">
+          {searching || selectingPlace ? (
             <Loader2 className="h-4 w-4 animate-spin text-teal-700" />
           ) : (
-            <Navigation className="h-4 w-4 text-teal-700" />
+            <MapPin className="h-4 w-4 transition-transform duration-200 group-focus-within:scale-110" />
           )}
-          <span>{detecting ? 'Detecting Location...' : 'Use My Location'}</span>
-        </button>
-      </div>
+        </div>
 
-      {/* Autocomplete Suggestions Dropdown */}
+        <input
+          type="text"
+          role="combobox"
+          aria-label="Service location"
+          aria-expanded={dropdownOpen}
+          aria-autocomplete="list"
+          value={inputValue}
+          onChange={(e) => {
+            userTypedRef.current = true;
+            setInputValue(e.target.value);
+            if (errorMsg) setErrorMsg('');
+            if (successMsg) setSuccessMsg('');
+          }}
+          onFocus={() => {
+            if (userTypedRef.current && suggestions.length > 0) {
+              setDropdownOpen(true);
+            }
+          }}
+          onKeyDown={handleKeyDown}
+          placeholder="Enter your city, area, or pincode"
+          className="w-full min-w-0 bg-transparent py-2 pr-2 text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none"
+        />
+
+        {inputValue && !isBusy && (
+          <button
+            type="button"
+            onClick={handleClear}
+            aria-label="Clear location"
+            className="mr-1.5 rounded-full p-1 text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-600"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+
+        <button
+          type="submit"
+          disabled={isBusy}
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:bg-teal-800 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-teal-600/30 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+        >
+          {saving || selectingPlace ? (
+            <>
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <span>{selectingPlace ? 'Loading...' : 'Saving...'}</span>
+            </>
+          ) : (
+            <span>Set</span>
+          )}
+        </button>
+      </form>
+
       {dropdownOpen && (searching || suggestions.length > 0) && (
         <div
           role="listbox"
           aria-label="Location suggestions"
-          className="animate-fade-in-up absolute left-0 right-0 z-50 mt-1 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xl transition-all duration-150 md:right-auto md:w-[calc(100%-14rem)]"
+          className="animate-fade-in-up absolute left-0 right-0 z-50 mt-1 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xl transition-all duration-150"
         >
           {searching && suggestions.length === 0 && (
             <div className="flex items-center gap-2.5 px-4 py-3 text-xs text-stone-500">
@@ -431,33 +318,9 @@ const LocationSelector = ({ onLocationUpdated }) => {
               })}
             </ul>
           )}
-
-          {suggestions.length > 0 && (
-            <div className="border-t border-stone-100 bg-stone-50/70 px-4 py-1.5 text-right text-[10px] font-medium text-stone-400">
-              Powered by Google
-            </div>
-          )}
         </div>
       )}
 
-      {/* GPS Accuracy Status */}
-      {!errorMsg && location?.source === 'gps' && typeof location?.accuracy === 'number' && (
-        <p className="px-1 text-[11px] text-stone-500">
-          GPS accuracy: ±{Math.round(location.accuracy)} m
-        </p>
-      )}
-
-      {/* Pending Selection Hint */}
-      {!errorMsg && !successMsg && pendingPlace && (
-        <div className="flex items-center gap-1.5 px-1 text-xs font-medium text-teal-700">
-          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">
-            Selected: {pendingPlace.formattedAddress} — click <strong>Set Location</strong> to apply.
-          </span>
-        </div>
-      )}
-
-      {/* Success Message */}
       {!errorMsg && successMsg && (
         <div
           role="status"
@@ -468,23 +331,13 @@ const LocationSelector = ({ onLocationUpdated }) => {
         </div>
       )}
 
-      {/* Error Message */}
       {errorMsg && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/80 px-3 py-2 text-xs font-medium text-rose-700"
+          className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50/80 px-3 py-2 text-xs font-medium text-rose-700"
         >
-          <span className="flex items-start gap-2">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-            <span>{errorMsg}</span>
-          </span>
-          <button
-            type="button"
-            onClick={handleUseCurrentLocation}
-            className="inline-flex items-center gap-1 font-bold text-rose-800 underline hover:text-rose-900"
-          >
-            <RotateCw className="h-3 w-3" /> Retry GPS
-          </button>
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+          <span>{errorMsg}</span>
         </div>
       )}
     </div>

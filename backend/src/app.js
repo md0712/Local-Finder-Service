@@ -90,7 +90,11 @@ app.use('/api', apiLimiter);
 // Ensure database connection in serverless environments (e.g. Vercel)
 let dbConnectPromise = null;
 app.use('/api', async (req, res, next) => {
-  if (mongoose.connection.readyState === 1 || process.env.NODE_ENV === 'test') {
+  if (
+    req.path.startsWith('/locations') ||
+    mongoose.connection.readyState === 1 ||
+    process.env.NODE_ENV === 'test'
+  ) {
     return next();
   }
   try {

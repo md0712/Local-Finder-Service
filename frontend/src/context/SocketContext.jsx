@@ -17,7 +17,13 @@ export const SocketProvider = ({ children }) => {
       return;
     }
 
-    const socketUrl = import.meta.env.VITE_SOCKET_URL || window.location.origin;
+    const rawSocketUrl = import.meta.env.VITE_SOCKET_URL;
+    const isLocalSocket =
+      rawSocketUrl && /^https?:\/\/(localhost|127\.0\.0\.1)/i.test(rawSocketUrl);
+    const socketUrl =
+      import.meta.env.PROD && isLocalSocket
+        ? window.location.origin
+        : rawSocketUrl || window.location.origin;
     const newSocket = io(socketUrl, {
       auth: { token },
       transports: ['websocket', 'polling'],

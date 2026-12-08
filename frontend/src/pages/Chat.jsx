@@ -19,8 +19,11 @@ import { getInitials } from '../utils/helpers';
 import { formatDate } from '../utils/formatDate';
 import BackButton from '../components/common/BackButton';
 
+const rawSocketUrl = import.meta.env.VITE_SOCKET_URL;
+const isLocalSocket =
+  rawSocketUrl && /^https?:\/\/(localhost|127\.0\.0\.1)/i.test(rawSocketUrl);
 const BACKEND_ORIGIN =
-  import.meta.env.VITE_SOCKET_URL ||
+  (import.meta.env.PROD && isLocalSocket ? '' : rawSocketUrl) ||
   (typeof window !== 'undefined' ? window.location.origin : '');
 
 const resolveMediaUrl = (url) => {

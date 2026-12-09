@@ -10,12 +10,14 @@ import ReviewCard from '../components/reviews/ReviewCard';
 import Loader from '../components/common/Loader';
 import { providerService } from '../services/providerService';
 import { userService } from '../services/userService';
+import { bookingService } from '../services/bookingService';
 import { useAuth } from '../hooks/useAuth';
 
 const ProviderDetails = () => {
   const { id } = useParams();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [data, setData] = useState({ provider: null, services: [], reviews: [] });
+  const [confirmedBookingId, setConfirmedBookingId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isFavorite, setIsFavorite] = useState(false);
 
@@ -26,6 +28,24 @@ const ProviderDetails = () => {
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [id]);
+
+  useEffect(() => {
+    if (!isAuthenticated || user?.role !== 'customer') {
+      setConfirmedBookingId(null);
+      return;
+    }
+    bookingService
+      .getMyBookings({ limit: 50 })
+      .then((res) => {
+        const active = (res.bookings || []).find(
+          (b) =>
+            (b.provider?._id === id || b.provider === id) &&
+            ['Confirmed', 'Accepted', 'In Progress', 'Completed'].includes(b.status)
+        );
+        setConfirmedBookingId(active?._id || null);
+      })
+      .catch(() => setConfirmedBookingId(null));
+  }, [id, isAuthenticated, user?.role]);
 
   const handleToggleFavorite = async () => {
     if (!isAuthenticated) {
@@ -53,8 +73,8 @@ const ProviderDetails = () => {
           <Heart className={`h-4 w-4 ${isFavorite ? 'fill-rose-500 text-rose-500' : ''}`} />
           {isFavorite ? 'Saved' : 'Save Provider'}
         </button>
-        {isAuthenticated && data.provider.user?._id && (
-          <Link to={`/chat?peer=${data.provider.user._id}`} className="btn-primary text-xs">
+        {confirmedBookingId && (
+          <Link to={`/chat?bookingId=${confirmedBookingId}`} className="btn-primary text-xs">
             <MessageSquare className="h-4 w-4" /> Message Provider
           </Link>
         )}

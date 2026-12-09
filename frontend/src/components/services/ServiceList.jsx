@@ -20,10 +20,14 @@ const ServiceList = ({ services = [], loading = false }) => {
     );
   }
 
+  const gridRowsClass = services.length > 1 ? 'grid-rows-2' : 'grid-rows-1';
+
   return (
-    <div className="scroll-line flex snap-x snap-mandatory gap-5 overflow-x-auto pb-4 scroll-smooth">
+    <div
+      className={`scroll-line grid grid-flow-col ${gridRowsClass} auto-cols-[88%] gap-4 overflow-x-auto pb-4 snap-x snap-mandatory scroll-smooth sm:auto-cols-[380px] lg:auto-cols-[400px]`}
+    >
       {services.map((service) => (
-        <div key={service._id} className="w-full shrink-0 snap-center sm:w-[400px] sm:snap-start">
+        <div key={service._id} className="min-w-0 snap-start">
           <ServiceCard service={service} />
         </div>
       ))}

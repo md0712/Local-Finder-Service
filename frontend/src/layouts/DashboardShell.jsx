@@ -9,6 +9,8 @@ import {
   Search,
   MapPin,
   ArrowLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useLocationContext } from '../hooks/useLocation';
@@ -23,6 +25,25 @@ const DashboardShell = ({ title, roleLabel, links = [], showBrowseServices = fal
   const { pathname } = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('lsf_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('lsf_sidebar_collapsed', String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   const isRootDashboard = pathname.endsWith('/dashboard');
   const currentLink = links.find((item) => item.to === pathname);
@@ -33,41 +54,74 @@ const DashboardShell = ({ title, roleLabel, links = [], showBrowseServices = fal
     navigate('/login');
   };
 
-  const SidebarContent = () => (
+  const SidebarContent = ({ isCollapsed = false }) => (
     <div className="flex h-full flex-col justify-between">
-      <div>
-        <div className="flex items-center justify-between border-b border-stone-100 px-5 py-4">
-          <Link to="/" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-700 text-white shadow-sm">
-              <Compass className="h-5 w-5" />
-            </div>
-            <div>
-              <span className="font-display text-base font-extrabold text-stone-900">
-                Local<span className="text-teal-700">Finder</span>
-              </span>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
-                {roleLabel}
-              </p>
-            </div>
-          </Link>
-          <button
-            onClick={() => setMobileOpen(false)}
-            className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 lg:hidden"
-          >
-            <X className="h-5 w-5" />
-          </button>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div
+          className={`flex items-center border-b border-stone-100 py-4 ${
+            isCollapsed ? 'justify-center px-3' : 'justify-between px-5'
+          }`}
+        >
+          {isCollapsed ? (
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              title="Expand sidebar"
+              aria-label="Expand sidebar"
+              className="group relative flex h-9 w-9 items-center justify-center rounded-xl bg-teal-700 text-white shadow-sm transition-colors hover:bg-stone-100 hover:text-teal-700"
+            >
+              <Compass className="h-5 w-5 transition-opacity duration-150 group-hover:opacity-0" />
+              <PanelLeftOpen className="absolute h-5 w-5 opacity-0 transition-opacity duration-150 group-hover:opacity-100" />
+            </button>
+          ) : (
+            <>
+              <Link to="/" className="flex items-center gap-2.5" title="LocalFinder">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white shadow-sm">
+                  <Compass className="h-5 w-5" />
+                </div>
+                <div>
+                  <span className="font-display text-base font-extrabold text-stone-900">
+                    Local<span className="text-teal-700">Finder</span>
+                  </span>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
+                    {roleLabel}
+                  </p>
+                </div>
+              </Link>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={toggleCollapsed}
+                  title="Collapse sidebar"
+                  aria-label="Collapse sidebar"
+                  className="hidden rounded-lg p-1.5 text-stone-500 transition hover:bg-stone-100 hover:text-stone-900 lg:inline-flex"
+                >
+                  <PanelLeftClose className="h-4 w-4" />
+                </button>
+                <button
+                  onClick={() => setMobileOpen(false)}
+                  className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 lg:hidden"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </>
+          )}
         </div>
 
-        <nav className="space-y-1 p-3">
+        <nav className="scroll-auto flex-1 space-y-1 overflow-y-auto p-3">
           {links.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink
                 key={item.to}
                 to={item.to}
+                title={isCollapsed ? item.label : undefined}
                 onClick={() => setMobileOpen(false)}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
+                  `flex items-center rounded-xl py-2.5 text-sm font-medium transition ${
+                    isCollapsed ? 'justify-center px-2.5' : 'gap-3 px-3.5'
+                  } ${
                     isActive
                       ? 'bg-teal-700 text-white shadow-sm'
                       : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
@@ -75,29 +129,50 @@ const DashboardShell = ({ title, roleLabel, links = [], showBrowseServices = fal
                 }
               >
                 {Icon && <Icon className="h-4 w-4 shrink-0" />}
-                <span>{item.label}</span>
+                {!isCollapsed && <span className="truncate">{item.label}</span>}
               </NavLink>
             );
           })}
         </nav>
       </div>
 
-      <div className="border-t border-stone-100 p-4">
-        <div className="mb-3 flex items-center gap-3 rounded-xl bg-stone-50 p-2.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-700 text-xs font-bold text-white">
-            {getInitials(user?.name)}
+      <div className={`border-t border-stone-100 ${isCollapsed ? 'p-3' : 'p-4'}`}>
+        {isCollapsed ? (
+          <div className="flex flex-col items-center gap-2.5">
+            <div
+              title={`${user?.name || 'Admin'} (${user?.email || ''})`}
+              className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-700 text-xs font-bold text-white"
+            >
+              {getInitials(user?.name)}
+            </div>
+            <button
+              onClick={handleLogout}
+              title="Sign Out"
+              aria-label="Sign Out"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-stone-200 bg-white text-stone-700 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
           </div>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-bold text-stone-900">{user?.name}</p>
-            <p className="truncate text-[11px] text-stone-500">{user?.email}</p>
-          </div>
-        </div>
-        <button
-          onClick={handleLogout}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
-        >
-          <LogOut className="h-4 w-4" /> Sign Out
-        </button>
+        ) : (
+          <>
+            <div className="mb-3 flex items-center gap-3 rounded-xl bg-stone-50 p-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-700 text-xs font-bold text-white">
+                {getInitials(user?.name)}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-bold text-stone-900">{user?.name}</p>
+                <p className="truncate text-[11px] text-stone-500">{user?.email}</p>
+              </div>
+            </div>
+            <button
+              onClick={handleLogout}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+            >
+              <LogOut className="h-4 w-4" /> Sign Out
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
@@ -105,8 +180,12 @@ const DashboardShell = ({ title, roleLabel, links = [], showBrowseServices = fal
   return (
     <div className="flex min-h-screen bg-[#FAF9F6]">
       {/* Desktop Sidebar */}
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-stone-200 bg-white lg:block">
-        <SidebarContent />
+      <aside
+        className={`sticky top-0 hidden h-screen shrink-0 border-r border-stone-200 bg-white transition-all duration-200 lg:block ${
+          collapsed ? 'w-[76px]' : 'w-64'
+        }`}
+      >
+        <SidebarContent isCollapsed={collapsed} />
       </aside>
 
       {/* Mobile Drawer */}

@@ -1,11 +1,13 @@
 import React from 'react';
-import { ShieldCheck, Star, MapPin, Briefcase, Phone } from 'lucide-react';
+import { ShieldCheck, Star, MapPin, Briefcase, Phone, CheckCircle2 } from 'lucide-react';
 import { getInitials } from '../../utils/helpers';
 import { formatCurrency } from '../../utils/formatCurrency';
 
 const ProviderProfile = ({ provider }) => {
   if (!provider) return null;
   const name = provider.businessName || provider.user?.name || 'Service Provider';
+  const completedJobs = provider.completedBookings || 0;
+  const hasReviews = (provider.numReviews || 0) > 0 && Number(provider.rating) > 0;
 
   return (
     <div className="card-surface p-5 sm:p-8">
@@ -27,15 +29,27 @@ const ProviderProfile = ({ provider }) => {
             </div>
             <p className="mt-0.5 text-sm text-stone-500">{provider.user?.name}</p>
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-stone-500">
-              <span className="flex items-center gap-1 font-semibold text-amber-600">
-                <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-                {provider.rating ? provider.rating.toFixed(1) : 'New'} ({provider.numReviews || 0} reviews)
+              {hasReviews ? (
+                <span className="flex items-center gap-1 font-semibold text-amber-600">
+                  <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                  {Number(provider.rating).toFixed(1)} ({provider.numReviews}{' '}
+                  {provider.numReviews === 1 ? 'review' : 'reviews'})
+                </span>
+              ) : (
+                <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-800">
+                  New Provider
+                </span>
+              )}
+              <span className="flex items-center gap-1 font-semibold text-stone-700">
+                <CheckCircle2 className="h-4 w-4 text-teal-700" />
+                {completedJobs} completed {completedJobs === 1 ? 'job' : 'jobs'}
               </span>
               <span className="flex items-center gap-1">
-                <Briefcase className="h-4 w-4" /> {provider.experienceYears} yrs experience
+                <Briefcase className="h-4 w-4" /> {provider.experienceYears || 0} yrs experience
               </span>
               <span className="flex items-center gap-1">
-                <MapPin className="h-4 w-4" /> {provider.address?.city || 'Bengaluru'} ({provider.serviceRadiusKm} km radius)
+                <MapPin className="h-4 w-4" /> {provider.address?.city || 'Local Area'} (
+                {provider.serviceRadiusKm || 15} km radius)
               </span>
             </div>
           </div>

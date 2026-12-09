@@ -65,18 +65,26 @@ const BookingDetails = () => {
 
   const isCustomer = user?.role === 'customer';
   const peerId = isCustomer ? booking.provider?.user?._id : booking.customer?._id;
+  const bookingCode = booking.bookingCode || `LSF-${String(booking._id).slice(-6).toUpperCase()}`;
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-10 sm:px-6 lg:px-8">
       <div className="card-surface p-6 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold text-slate-400">Booking #{booking._id}</p>
+            <p className="text-xs font-semibold text-teal-700">Booking ID: {bookingCode}</p>
             <h1 className="mt-1 text-2xl font-extrabold text-slate-900">
               {booking.service?.title}
             </h1>
             <p className="mt-1 text-sm text-slate-500">
-              Provider: {booking.provider?.businessName || booking.provider?.user?.name}
+              Assigned Provider:{' '}
+              <span className="font-semibold text-slate-700">
+                {booking.provider?.businessName || booking.provider?.user?.name}
+              </span>
+              {booking.provider?.user?.name && booking.provider?.businessName
+                ? ` (${booking.provider.user.name})`
+                : ''}
+              {booking.provider?.user?.phone ? ` • ${booking.provider.user.phone}` : ''}
             </p>
           </div>
           <BookingStatus status={booking.status} />
@@ -115,8 +123,12 @@ const BookingDetails = () => {
 
           <div className="flex flex-wrap gap-3">
             {peerId && (
-              <Link to={`/chat?peer=${peerId}`} className="btn-secondary text-xs">
-                <MessageSquare className="h-4 w-4" /> Chat
+              <Link
+                to={`/chat?bookingId=${booking._id}`}
+                className="btn-secondary text-xs"
+              >
+                <MessageSquare className="h-4 w-4 text-teal-700" />
+                {isCustomer ? 'Message Provider' : 'Message Customer'}
               </Link>
             )}
 

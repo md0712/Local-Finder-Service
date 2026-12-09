@@ -18,7 +18,7 @@ const Home = () => {
   const [providers, setProviders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState('list');
-  const [sortBy, setSortBy] = useState('relevant');
+  const [sortBy, setSortBy] = useState('rating');
   const [providerPage, setProviderPage] = useState(1);
   const [activeProviderSlide, setActiveProviderSlide] = useState(0);
   const providerScrollRef = useRef(null);
@@ -41,7 +41,17 @@ const Home = () => {
   const sortedProviders = useMemo(() => {
     const list = [...providers];
     if (sortBy === 'rating') {
-      list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+      list.sort(
+        (a, b) =>
+          (b.rating || 0) - (a.rating || 0) ||
+          (b.completedBookings || 0) - (a.completedBookings || 0)
+      );
+    } else if (sortBy === 'completedBookings') {
+      list.sort(
+        (a, b) =>
+          (b.completedBookings || 0) - (a.completedBookings || 0) ||
+          (b.rating || 0) - (a.rating || 0)
+      );
     } else if (sortBy === 'experience') {
       list.sort((a, b) => (b.experienceYears || 0) - (a.experienceYears || 0));
     }
@@ -88,8 +98,27 @@ const Home = () => {
               Browse all →
             </Link>
           </div>
-          {/* Mobile: single-card swipe carousel + pagination dots */}
+          {/* Mobile: sort + single-card swipe carousel + pagination dots */}
           <div className="md:hidden">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-stone-500">
+                {sortedProviders.length} providers
+              </span>
+              <select
+                aria-label="Sort providers mobile"
+                value={sortBy}
+                onChange={(e) => {
+                  setSortBy(e.target.value);
+                  setActiveProviderSlide(0);
+                  if (providerScrollRef.current) providerScrollRef.current.scrollLeft = 0;
+                }}
+                className="rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 shadow-sm focus:border-teal-600 focus:outline-none"
+              >
+                <option value="rating">Sort by: Highest Rated</option>
+                <option value="completedBookings">Sort by: Most Completed Jobs</option>
+                <option value="experience">Sort by: Most Experienced</option>
+              </select>
+            </div>
             <div
               ref={providerScrollRef}
               onScroll={() => {
@@ -171,8 +200,8 @@ const Home = () => {
                   }}
                   className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-medium text-stone-700 shadow-sm focus:border-teal-600 focus:outline-none"
                 >
-                  <option value="relevant">Sort by: Most Relevant</option>
                   <option value="rating">Sort by: Highest Rated</option>
+                  <option value="completedBookings">Sort by: Most Completed Jobs</option>
                   <option value="experience">Sort by: Most Experienced</option>
                 </select>
               </div>

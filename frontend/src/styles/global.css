@@ -41,6 +41,7 @@
   }
 
   .scroll-line::-webkit-scrollbar {
+    width: 4px;
     height: 4px;
   }
 
@@ -54,8 +55,37 @@
     border-radius: 9999px;
   }
 
+  .scroll-auto {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .scroll-auto:hover {
+    scrollbar-color: #0f766e transparent;
+  }
+
+  .scroll-auto::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
+
+  .scroll-auto::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .scroll-auto::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: 9999px;
+  }
+
+  .scroll-auto:hover::-webkit-scrollbar-thumb {
+    background: #0f766e;
+  }
+
   .scroll-line::-webkit-scrollbar-button,
-  .scroll-line::-webkit-scrollbar-button:single-button {
+  .scroll-line::-webkit-scrollbar-button:single-button,
+  .scroll-auto::-webkit-scrollbar-button,
+  .scroll-auto::-webkit-scrollbar-button:single-button {
     width: 0;
     height: 0;
     display: none;

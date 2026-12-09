@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useContext, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import {
   Send,
   MessageSquare,
@@ -10,14 +10,19 @@ import {
   Trash2,
   Maximize2,
   Minimize2,
+  Check,
+  CheckCheck,
+  Calendar,
+  ShieldCheck,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../services/api';
 import { useAuth } from '../hooks/useAuth';
 import { SocketContext } from '../context/SocketContext';
-import { getInitials } from '../utils/helpers';
+import { getInitials, getErrorMessage } from '../utils/helpers';
 import { formatDate } from '../utils/formatDate';
 import BackButton from '../components/common/BackButton';
+import BookingStatus from '../components/booking/BookingStatus';
 
 const rawSocketUrl = import.meta.env.VITE_SOCKET_URL;
 const isLocalSocket =
@@ -42,10 +47,13 @@ const Chat = () => {
   const { user } = useAuth();
   const { socket } = useContext(SocketContext);
   const [searchParams] = useSearchParams();
+  const initialBookingId = searchParams.get('bookingId');
   const initialPeer = searchParams.get('peer');
 
-  const [conversations, setConversations] = useState([]);
-  const [contacts, setContacts] = useState([]);
+  const [bookingConversations, setBookingConversations] = useState([]);
+  const [supportConversations, setSupportConversations] = useState([]);
+  const [supportContacts, setSupportContacts] = useState([]);
+  const [activeBooking, setActiveBooking] = useState(null);
   const [activePeer, setActivePeer] = useState(null);
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
@@ -63,55 +71,88 @@ const Chat = () => {
   const imageInputRef = useRef(null);
   const bottomRef = useRef(null);
 
-  const loadConversations = async () => {
+  const loadBookingConversations = async () => {
     try {
-      const res = await api.get('/messages/conversations');
-      setConversations(res.data.conversations || []);
+      const res = await api.get('/messages/bookings');
+      setBookingConversations(res.data.conversations || []);
     } catch {
       // ignore
     }
   };
 
-  const loadContacts = async () => {
+  const loadSupportData = async () => {
     try {
-      const res = await api.get('/messages/contacts');
-      setContacts(res.data.contacts || []);
+      const [convRes, contactRes] = await Promise.all([
+        api.get('/messages/conversations'),
+        api.get('/messages/contacts'),
+      ]);
+      setSupportConversations(convRes.data.conversations || []);
+      setSupportContacts(contactRes.data.contacts || []);
     } catch {
       // ignore
     }
   };
 
-  const loadMessages = async (peerId) => {
+  const loadBookingMessages = async (bookingId) => {
+    try {
+      const res = await api.get(`/messages/booking/${bookingId}`);
+      setActiveBooking(res.data.booking);
+      setActivePeer(res.data.peer);
+      setMessages(res.data.messages || []);
+      if (socket) socket.emit('chat:join', { bookingId });
+      loadBookingConversations();
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Unable to open booking conversation'));
+    }
+  };
+
+  const loadSupportMessages = async (peerId) => {
     try {
       const res = await api.get(`/messages/${peerId}`);
+      setActiveBooking(null);
       setActivePeer(res.data.peer);
       setMessages(res.data.messages || []);
       if (socket) socket.emit('chat:join', { peerId });
-    } catch {
-      // ignore
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Unable to open support chat'));
     }
   };
 
   useEffect(() => {
-    loadConversations();
-    loadContacts();
-    if (initialPeer) {
-      loadMessages(initialPeer);
+    loadBookingConversations();
+    loadSupportData();
+    if (initialBookingId) {
+      loadBookingMessages(initialBookingId);
+    } else if (initialPeer) {
+      loadSupportMessages(initialPeer);
     }
-  }, [initialPeer]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialBookingId, initialPeer]);
 
   useEffect(() => {
     if (!socket) return;
     const handleIncoming = (msg) => {
-      setMessages((prev) => {
-        if (prev.some((m) => m._id === msg._id)) return prev;
-        return [...prev, msg];
-      });
-      loadConversations();
+      const matchesActiveBooking =
+        activeBooking && msg.booking && String(msg.booking) === String(activeBooking._id);
+      const matchesSupport =
+        !activeBooking &&
+        activePeer &&
+        !msg.booking &&
+        (String(msg.sender?._id || msg.sender) === String(activePeer._id) ||
+          String(msg.recipient?._id || msg.recipient) === String(activePeer._id));
+
+      if (matchesActiveBooking || matchesSupport) {
+        setMessages((prev) => {
+          if (prev.some((m) => m._id === msg._id)) return prev;
+          return [...prev, msg];
+        });
+      }
+      loadBookingConversations();
+      loadSupportData();
     };
     socket.on('chat:message', handleIncoming);
     return () => socket.off('chat:message', handleIncoming);
-  }, [socket]);
+  }, [socket, activeBooking, activePeer]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -132,25 +173,26 @@ const Chat = () => {
       if (prev.some((m) => m._id === msg._id)) return prev;
       return [...prev, msg];
     });
-    loadConversations();
+    loadBookingConversations();
+    loadSupportData();
   };
 
   const handleSend = async (e) => {
     e.preventDefault();
-    if (!text.trim() || !activePeer?._id || sending) return;
+    if (!text.trim() || (!activeBooking?._id && !activePeer?._id) || sending) return;
 
     const content = text.trim();
     setText('');
     setSending(true);
 
     try {
-      const res = await api.post('/messages', {
-        recipientId: activePeer._id,
-        content,
-      });
+      const payload = activeBooking?._id
+        ? { bookingId: activeBooking._id, content }
+        : { recipientId: activePeer._id, content };
+      const res = await api.post('/messages', payload);
       appendSentMessage(res.data.message);
-    } catch {
-      toast.error('Failed to send message');
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to send message'));
     } finally {
       setSending(false);
     }
@@ -159,10 +201,14 @@ const Chat = () => {
   const handleImageSelect = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || !activePeer?._id) return;
+    if (!file || (!activeBooking?._id && !activePeer?._id)) return;
 
     const formData = new FormData();
-    formData.append('recipientId', activePeer._id);
+    if (activeBooking?._id) {
+      formData.append('bookingId', activeBooking._id);
+    } else {
+      formData.append('recipientId', activePeer._id);
+    }
     formData.append('messageType', 'image');
     formData.append('media', file);
 
@@ -172,15 +218,15 @@ const Chat = () => {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       appendSentMessage(res.data.message);
-    } catch {
-      toast.error('Failed to send image');
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to send image'));
     } finally {
       setSending(false);
     }
   };
 
   const startVoiceRecording = async () => {
-    if (!activePeer?._id) return;
+    if (!activeBooking?._id && !activePeer?._id) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       toast.error('Voice recording is not supported in this browser.');
       return;
@@ -208,7 +254,11 @@ const Chat = () => {
 
         const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
         const formData = new FormData();
-        formData.append('recipientId', activePeer._id);
+        if (activeBooking?._id) {
+          formData.append('bookingId', activeBooking._id);
+        } else if (activePeer?._id) {
+          formData.append('recipientId', activePeer._id);
+        }
         formData.append('messageType', 'voice');
         formData.append('media', audioBlob, `voice-${Date.now()}.webm`);
 
@@ -251,8 +301,8 @@ const Chat = () => {
     }
   };
 
-  const availableContacts = contacts.filter(
-    (contact) => !conversations.some((c) => c.peer?._id === contact._id)
+  const availableSupportContacts = supportContacts.filter(
+    (contact) => !supportConversations.some((c) => c.peer?._id === contact._id)
   );
 
   const getLastMessagePreview = (msg) => {
@@ -289,49 +339,97 @@ const Chat = () => {
             <h1 className="text-lg font-extrabold text-stone-900">Messages</h1>
           </div>
 
-          <div>
-            <p className="mb-2 px-2 text-xs font-bold uppercase tracking-wider text-stone-400">
-              Conversations
-            </p>
-            {conversations.length === 0 ? (
-              <p className="px-2 py-2 text-xs text-stone-400">No conversations yet.</p>
-            ) : (
+          {user?.role !== 'admin' && (
+            <div>
+              <p className="mb-2 px-2 text-xs font-bold uppercase tracking-wider text-stone-400">
+                Booking Conversations
+              </p>
+              {bookingConversations.length === 0 ? (
+                <p className="px-2 py-2 text-xs text-stone-400">
+                  No booking conversations yet. Book a service to message your assigned provider.
+                </p>
+              ) : (
+                <div className="space-y-1">
+                  {bookingConversations.map((c) => {
+                    const isSelected = activeBooking?._id === c.booking._id;
+                    const displayName = c.peer?.displayName || c.peer?.name || 'User';
+                    return (
+                      <button
+                        key={c.conversationId}
+                        onClick={() => loadBookingMessages(c.booking._id)}
+                        className={`flex w-full items-start gap-3 rounded-xl p-3 text-left transition ${
+                          isSelected ? 'bg-teal-50 ring-1 ring-teal-200' : 'hover:bg-stone-50'
+                        }`}
+                      >
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-teal-700 text-xs font-bold text-white">
+                          {getInitials(displayName)}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="truncate text-sm font-bold text-stone-900">
+                              {displayName}
+                            </p>
+                            {c.unreadCount > 0 && (
+                              <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-teal-700 px-1.5 text-[10px] font-bold text-white">
+                                {c.unreadCount}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] font-semibold text-teal-700">
+                              {c.booking.bookingCode}
+                            </span>
+                            <span className="text-stone-300">•</span>
+                            <span className="text-[11px] text-stone-500">{c.booking.status}</span>
+                          </div>
+                          <p className="mt-0.5 truncate text-xs text-stone-500">
+                            {getLastMessagePreview(c.lastMessage) || c.booking.service?.title}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {(supportConversations.length > 0 || availableSupportContacts.length > 0) && (
+            <div className="border-t border-stone-100 pt-3">
+              <p className="mb-2 flex items-center gap-1.5 px-2 text-xs font-bold uppercase tracking-wider text-stone-400">
+                <ShieldCheck className="h-3.5 w-3.5 text-stone-400" />
+                {user?.role === 'admin' ? 'Support Requests' : 'Customer Support'}
+              </p>
               <div className="space-y-1">
-                {conversations.map((c) => (
+                {supportConversations.map((c) => (
                   <button
                     key={c.conversationId}
-                    onClick={() => loadMessages(c.peer._id)}
-                    className={`flex w-full items-center gap-3 rounded-xl p-3 text-left transition ${
-                      activePeer?._id === c.peer._id ? 'bg-teal-50' : 'hover:bg-stone-50'
+                    onClick={() => loadSupportMessages(c.peer._id)}
+                    className={`flex w-full items-center gap-3 rounded-xl p-2.5 text-left transition ${
+                      !activeBooking && activePeer?._id === c.peer._id
+                        ? 'bg-teal-50'
+                        : 'hover:bg-stone-50'
                     }`}
                   >
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-teal-700 text-xs font-bold text-white">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-stone-200 text-xs font-bold text-stone-700">
                       {getInitials(c.peer.name)}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-bold text-stone-900">{c.peer.name}</p>
-                      <p className="truncate text-xs text-stone-500">
-                        {getLastMessagePreview(c.lastMessage)}
+                      <p className="truncate text-xs font-bold text-stone-900">{c.peer.name}</p>
+                      <p className="truncate text-[11px] text-stone-400">
+                        {getLastMessagePreview(c.lastMessage) || 'Support'}
                       </p>
                     </div>
                   </button>
                 ))}
-              </div>
-            )}
-          </div>
-
-          {availableContacts.length > 0 && (
-            <div className="border-t border-stone-100 pt-3">
-              <p className="mb-2 px-2 text-xs font-bold uppercase tracking-wider text-stone-400">
-                {user?.role === 'admin' ? 'Customers & Providers' : 'Admin Support'}
-              </p>
-              <div className="space-y-1">
-                {availableContacts.map((contact) => (
+                {availableSupportContacts.map((contact) => (
                   <button
                     key={contact._id}
-                    onClick={() => loadMessages(contact._id)}
+                    onClick={() => loadSupportMessages(contact._id)}
                     className={`flex w-full items-center gap-3 rounded-xl p-2.5 text-left transition ${
-                      activePeer?._id === contact._id ? 'bg-teal-50' : 'hover:bg-stone-50'
+                      !activeBooking && activePeer?._id === contact._id
+                        ? 'bg-teal-50'
+                        : 'hover:bg-stone-50'
                     }`}
                   >
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-stone-200 text-xs font-bold text-stone-700">
@@ -339,7 +437,7 @@ const Chat = () => {
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-bold text-stone-900">{contact.name}</p>
-                      <p className="truncate text-[11px] capitalize text-stone-400">{contact.role}</p>
+                      <p className="truncate text-[11px] text-stone-400">Support Team</p>
                     </div>
                   </button>
                 ))}
@@ -370,25 +468,53 @@ const Chat = () => {
                     {getInitials(activePeer.name)}
                   </div>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-stone-900">{activePeer.name}</p>
-                    <p className="text-xs capitalize text-stone-400">{activePeer.role}</p>
+                    <p className="truncate text-sm font-bold text-stone-900">
+                      {activeBooking?.provider?.businessName && user?.role === 'customer'
+                        ? activeBooking.provider.businessName
+                        : activePeer.name}
+                    </p>
+                    {activeBooking ? (
+                      <p className="truncate text-xs text-stone-500">
+                        {activeBooking.bookingCode} • {activeBooking.service?.title}
+                      </p>
+                    ) : (
+                      <p className="text-xs capitalize text-stone-400">{activePeer.role}</p>
+                    )}
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setIsFullscreen((v) => !v)}
-                  className="rounded-lg p-2 text-stone-500 transition hover:bg-stone-100 hover:text-stone-800"
-                  title={isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
-                  aria-label={isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
-                >
-                  {isFullscreen ? (
-                    <Minimize2 className="h-4 w-4" />
-                  ) : (
-                    <Maximize2 className="h-4 w-4" />
-                  )}
-                </button>
+                <div className="flex items-center gap-2">
+                  {activeBooking && <BookingStatus status={activeBooking.status} />}
+                  <button
+                    type="button"
+                    onClick={() => setIsFullscreen((v) => !v)}
+                    className="rounded-lg p-2 text-stone-500 transition hover:bg-stone-100 hover:text-stone-800"
+                    title={isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
+                    aria-label={isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
+                  >
+                    {isFullscreen ? (
+                      <Minimize2 className="h-4 w-4" />
+                    ) : (
+                      <Maximize2 className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
               </div>
+
+              {activeBooking && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 bg-teal-50/50 px-4 py-2 text-xs text-stone-600 sm:px-5">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Calendar className="h-3.5 w-3.5 text-teal-700" />
+                    {formatDate(activeBooking.scheduledDate)} • {activeBooking.timeSlot}
+                  </span>
+                  <Link
+                    to={`/bookings/${activeBooking._id}`}
+                    className="font-semibold text-teal-700 hover:underline"
+                  >
+                    View Booking Details →
+                  </Link>
+                </div>
+              )}
 
               <div className="flex-1 space-y-3 overflow-y-auto bg-[#FAF9F6] p-4 sm:p-5">
                 {messages.map((m) => {
@@ -422,13 +548,19 @@ const Chat = () => {
                         )}
 
                         {m.content && <p>{m.content}</p>}
-                        <p
-                          className={`mt-1 text-[10px] ${
+                        <div
+                          className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
                             isMine ? 'text-teal-100' : 'text-stone-400'
                           }`}
                         >
-                          {formatDate(m.createdAt, true)}
-                        </p>
+                          <span>{formatDate(m.createdAt, true)}</span>
+                          {isMine &&
+                            (m.isRead ? (
+                              <CheckCheck className="h-3 w-3" aria-label="Read" />
+                            ) : (
+                              <Check className="h-3 w-3" aria-label="Sent" />
+                            ))}
+                        </div>
                       </div>
                     </div>
                   );

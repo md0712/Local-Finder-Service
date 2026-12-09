@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Star, MapPin, ShieldCheck, Calendar, Wrench, Eye, Bookmark } from 'lucide-react';
+import { Star, MapPin, ShieldCheck, Calendar, Wrench, Eye, Bookmark, CheckCircle2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getInitials } from '../../utils/helpers';
 
@@ -8,7 +8,9 @@ const ProviderCard = ({ provider, viewMode = 'list' }) => {
   const [saved, setSaved] = useState(false);
 
   const name = provider.businessName || provider.user?.name || 'Service Provider';
-  const subLabel = provider.user?.name || provider.location?.city || '';
+  const cityLabel = provider.address?.city || provider.user?.name || '';
+  const completedJobs = provider.completedBookings || 0;
+  const hasReviews = (provider.numReviews || 0) > 0 && Number(provider.rating) > 0;
 
   const handleToggleSave = () => {
     setSaved((prev) => {
@@ -34,8 +36,9 @@ const ProviderCard = ({ provider, viewMode = 'list' }) => {
           isGrid ? 'flex-col' : 'flex-row items-start sm:items-center'
         }`}
       >
-        <div
-          className={`flex shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-50 to-emerald-50/70 ${
+        <Link
+          to={`/providers/${provider._id}`}
+          className={`flex shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-50 to-emerald-50/70 transition-transform hover:scale-105 ${
             isGrid ? 'h-16 w-16 sm:h-20 sm:w-20' : 'h-16 w-16 sm:h-24 sm:w-24'
           }`}
         >
@@ -46,17 +49,29 @@ const ProviderCard = ({ provider, viewMode = 'list' }) => {
           >
             {getInitials(name)}
           </div>
-        </div>
+        </Link>
 
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h3 className="text-base font-extrabold text-stone-900 sm:text-lg">{name}</h3>
-            {subLabel && (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-stone-500">
-                <MapPin className="h-3.5 w-3.5 text-teal-700" />
-                {subLabel}
-              </span>
-            )}
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+              <Link
+                to={`/providers/${provider._id}`}
+                className="text-base font-extrabold text-stone-900 transition-colors hover:text-teal-700 sm:text-lg"
+              >
+                {name}
+              </Link>
+              {cityLabel && (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-stone-500">
+                  <MapPin className="h-3.5 w-3.5 text-teal-700" />
+                  {cityLabel}
+                </span>
+              )}
+            </div>
+
+            <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-semibold text-stone-700">
+              <CheckCircle2 className="h-3.5 w-3.5 text-teal-700" />
+              {completedJobs} completed {completedJobs === 1 ? 'job' : 'jobs'}
+            </span>
           </div>
 
           {provider.bio && (
@@ -80,11 +95,19 @@ const ProviderCard = ({ provider, viewMode = 'list' }) => {
           )}
 
           <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-stone-600">
-            <span className="inline-flex items-center gap-1 font-semibold text-stone-800">
-              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-              {provider.rating ? provider.rating.toFixed(1) : 'New'}
-              <span className="font-normal text-stone-500">({provider.numReviews || 0})</span>
-            </span>
+            {hasReviews ? (
+              <span className="inline-flex items-center gap-1 font-semibold text-stone-800">
+                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                {Number(provider.rating).toFixed(1)}
+                <span className="font-normal text-stone-500">
+                  ({provider.numReviews} {provider.numReviews === 1 ? 'review' : 'reviews'})
+                </span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-800">
+                New Provider
+              </span>
+            )}
             <span className="text-stone-300">|</span>
             <span className="inline-flex items-center gap-1">
               <Calendar className="h-3.5 w-3.5 text-stone-400" />

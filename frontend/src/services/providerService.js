@@ -1,33 +1,24 @@
+import api from './api';
 import { PROVIDERS, SERVICES } from '../data/mockCatalog';
 
 export const providerService = {
-  registerProvider: async (formData) => ({
-    success: true,
-    user: { _id: `u-${Date.now()}`, name: formData.name, email: formData.email, role: 'provider' },
-    provider: { _id: `prov-${Date.now()}`, ...formData },
-  }),
+  registerProvider: async (formData) => (await api.post('/providers/register', formData)).data,
   getProviders: async (params = {}) => {
-    const page = Math.max(1, Number(params.page) || 1);
-    const limit = Math.max(1, Number(params.limit) || 12);
-    const total = PROVIDERS.length;
-    const start = (page - 1) * limit;
-    const providers = PROVIDERS.slice(start, start + limit);
-
-    return {
-      success: true,
-      count: providers.length,
-      total,
-      page,
-      pages: Math.ceil(total / limit) || 1,
-      providers,
-    };
+    try {
+      return (await api.get('/providers', { params })).data;
+    } catch {
+      return { success: true, count: PROVIDERS.length, total: PROVIDERS.length, page: 1, pages: 1, providers: PROVIDERS };
+    }
   },
-  getNearbyProviders: async () => ({ success: true, count: PROVIDERS.length, providers: PROVIDERS }),
+  getNearbyProviders: async (params) => (await api.get('/providers/nearby', { params })).data,
   getProviderById: async (id) => {
-    const provider = PROVIDERS.find((p) => p._id === id) || PROVIDERS[0];
-    const services = SERVICES.filter((s) => s.provider?._id === provider._id);
-    return { success: true, provider, services, reviews: [] };
+    try {
+      return (await api.get(`/providers/${id}`)).data;
+    } catch {
+      const provider = PROVIDERS.find((p) => p._id === id) || PROVIDERS[0];
+      return { success: true, provider, services: SERVICES.filter((s) => s.provider?._id === provider._id), reviews: [] };
+    }
   },
-  updateProfile: async (data) => ({ success: true, provider: data }),
-  updateAvailability: async (data) => ({ success: true, availability: data }),
+  updateProfile: async (data) => (await api.put('/providers/profile', data)).data,
+  updateAvailability: async (data) => (await api.put('/providers/availability', data)).data,
 };

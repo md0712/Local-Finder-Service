@@ -12,9 +12,15 @@ const allowedOrigins = [
   'http://localhost:3000',
 ].filter(Boolean);
 
+const isTrustedOrigin = (origin) => {
+  if (!origin) return true;
+  if (allowedOrigins.includes(origin)) return true;
+  return /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.(vercel\.app|netlify\.app)$/i.test(origin);
+};
+
 const corsOptions = {
   origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin)) {
+    if (isTrustedOrigin(origin)) {
       callback(null, true);
     } else {
       callback(new Error(`CORS policy blocked origin: ${origin}`));

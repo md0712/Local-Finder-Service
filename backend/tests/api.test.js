@@ -402,4 +402,68 @@ describe('Local Service Finder Backend API', () => {
     expect(pubRes.body.settings.general.appName).toBe('LocalFinder');
     expect(pubRes.body.settings.payment).toBeUndefined();
   });
+
+  it('handles POST /api/auth/login validation, status codes, CORS preflight, and all roles', async () => {
+    // CORS preflight OPTIONS
+    const preflightRes = await request(app)
+      .options('/api/auth/login')
+      .set('Origin', 'https://local-finder-service-lsf.netlify.app')
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'Content-Type, Authorization');
+    expect([200, 204]).toContain(preflightRes.statusCode);
+    expect(preflightRes.headers['access-control-allow-methods']).toContain('POST');
+
+    // Empty email and password -> 400
+    const emptyRes = await request(app)
+      .post('/api/auth/login')
+      .send({ email: '', password: '' });
+    expect(emptyRes.statusCode).toBe(400);
+
+    // Wrong password -> 401
+    const wrongRes = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'customer@demo.com', password: 'WrongPassword!' });
+    expect(wrongRes.statusCode).toBe(401);
+
+    // Valid logins for Customer, Provider, Admin -> 200
+    for (const creds of [
+      { email: 'customer@demo.com', password: 'CustomerPassword123!', role: 'customer' },
+      { email: 'rajesh.electric@demo.com', password: 'ProviderPassword123!', role: 'provider' },
+      { email: 'admin@localservicefinder.com', password: 'AdminPassword123!', role: 'admin' },
+    ]) {
+      const okRes = await request(app).post('/api/auth/login').send({
+        email: creds.email,
+        password: creds.password,
+      });
+      expect(okRes.statusCode).toBe(200);
+      expect(okRes.body.token).toBeTruthy();
+      expect(okRes.body.user.role).toBe(creds.role);
+    }
+
+    // Inactive and Suspended accounts -> 403
+    const User = require('../src/models/User');
+    await User.create({
+      name: 'Inactive Tester',
+      email: 'inactive@example.com',
+      password: 'Password@123',
+      role: 'customer',
+      accountStatus: 'inactive',
+    });
+    const inactiveRes = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'inactive@example.com', password: 'Password@123' });
+    expect(inactiveRes.statusCode).toBe(403);
+
+    await User.create({
+      name: 'Suspended Tester',
+      email: 'suspended@example.com',
+      password: 'Password@123',
+      role: 'customer',
+      accountStatus: 'suspended',
+    });
+    const suspendedRes = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'suspended@example.com', password: 'Password@123' });
+    expect(suspendedRes.statusCode).toBe(403);
+  });
 });

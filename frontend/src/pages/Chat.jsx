@@ -330,7 +330,7 @@ const Chat = () => {
         <div
           className={`${
             activePeer ? 'hidden md:block' : 'block'
-          } space-y-4 overflow-y-auto border-r border-stone-100 p-3`}
+          } min-w-0 space-y-4 overflow-y-auto border-r border-stone-100 p-3`}
         >
           <div className="flex items-center gap-2 px-2">
             {isFullscreen && (
@@ -450,16 +450,16 @@ const Chat = () => {
         <div
           className={`${
             activePeer ? 'flex' : 'hidden md:flex'
-          } min-h-0 flex-col md:col-span-2`}
+          } min-h-0 min-w-0 flex-col md:col-span-2`}
         >
           {activePeer ? (
             <>
-              <div className="flex items-center justify-between border-b border-stone-100 bg-white px-4 py-3 sm:px-5">
-                <div className="flex min-w-0 items-center gap-3">
+              <div className="flex items-center justify-between gap-2 border-b border-stone-100 bg-white px-3 py-3 sm:px-5">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
                   <button
                     type="button"
                     onClick={() => setActivePeer(null)}
-                    className="rounded-lg p-1.5 text-stone-600 hover:bg-stone-100 md:hidden"
+                    className="shrink-0 rounded-lg p-1.5 text-stone-600 hover:bg-stone-100 md:hidden"
                     aria-label="Back to conversations"
                   >
                     <ArrowLeft className="h-5 w-5" />
@@ -467,7 +467,7 @@ const Chat = () => {
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-700 text-xs font-bold text-white">
                     {getInitials(activePeer.name)}
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold text-stone-900">
                       {activeBooking?.provider?.businessName && user?.role === 'customer'
                         ? activeBooking.provider.businessName
@@ -483,7 +483,7 @@ const Chat = () => {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                   {activeBooking && <BookingStatus status={activeBooking.status} />}
                   <button
                     type="button"
@@ -604,12 +604,12 @@ const Chat = () => {
                     </div>
                   </div>
                 ) : (
-                  <form onSubmit={handleSend} className="flex items-center gap-2">
+                  <form onSubmit={handleSend} className="flex min-w-0 items-center gap-2">
                     <button
                       type="button"
                       disabled={sending}
                       onClick={() => imageInputRef.current?.click()}
-                      className="rounded-xl border border-stone-200 p-2.5 text-stone-600 transition hover:bg-stone-100 hover:text-teal-700 disabled:opacity-50"
+                      className="shrink-0 rounded-xl border border-stone-200 p-2.5 text-stone-600 transition hover:bg-stone-100 hover:text-teal-700 disabled:opacity-50"
                       title="Send Image"
                       aria-label="Send Image"
                     >
@@ -620,7 +620,7 @@ const Chat = () => {
                       type="button"
                       disabled={sending}
                       onClick={startVoiceRecording}
-                      className="rounded-xl border border-stone-200 p-2.5 text-stone-600 transition hover:bg-stone-100 hover:text-teal-700 disabled:opacity-50"
+                      className="shrink-0 rounded-xl border border-stone-200 p-2.5 text-stone-600 transition hover:bg-stone-100 hover:text-teal-700 disabled:opacity-50"
                       title="Record Voice Message"
                       aria-label="Record Voice Message"
                     >
@@ -632,13 +632,13 @@ const Chat = () => {
                       placeholder="Type a message..."
                       value={text}
                       onChange={(e) => setText(e.target.value)}
-                      className="input-field flex-1"
+                      className="input-field min-w-0 flex-1"
                     />
 
                     <button
                       type="submit"
                       disabled={sending || !text.trim()}
-                      className="btn-primary px-4 py-2.5"
+                      className="btn-primary shrink-0 px-3.5 py-2.5 sm:px-4"
                       aria-label="Send message"
                     >
                       <Send className="h-4 w-4" />

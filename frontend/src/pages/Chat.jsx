@@ -105,6 +105,7 @@ const Chat = () => {
   };
 
   useEffect(() => {
+    if (!user?._id) return;
     loadBookingConversations();
     loadSupportData();
     if (initialBookingId) {
@@ -113,7 +114,7 @@ const Chat = () => {
       loadSupportMessages(initialPeer);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialBookingId, initialPeer]);
+  }, [user?._id, initialBookingId, initialPeer]);
 
   useEffect(() => {
     if (!activeBooking?._id) return undefined;

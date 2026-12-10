@@ -4,7 +4,6 @@ import {
   getDoc,
   getDocs,
   addDoc,
-  updateDoc,
   query,
   where,
   onSnapshot,
@@ -14,29 +13,72 @@ import {
 import { auth, db } from '../firebase';
 import { normalizeDoc, getUserDocByUid } from './firestoreHelpers';
 
+const safeGetUserDoc = async (uid) => {
+  if (!uid) return null;
+  try {
+    return await getUserDocByUid(uid);
+  } catch {
+    return null;
+  }
+};
+
+const mergeDocsById = (docsA = [], docsB = []) => {
+  const map = new Map();
+  [...docsA, ...docsB].forEach((d) => {
+    const item = normalizeDoc(d);
+    if (item) map.set(item._id, item);
+  });
+  return Array.from(map.values());
+};
+
+const sortAsc = (msgs) =>
+  [...msgs].sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+
 export const chatService = {
   getBookingConversations: async () => {
     const uid = auth.currentUser?.uid;
     if (!uid) return [];
-    const [asCust, asProv, msgSnap] = await Promise.all([
+    const [asCust, asProv, asProvUser, sentSnap, recvSnap] = await Promise.all([
       getDocs(query(collection(db, 'bookings'), where('customerId', '==', uid))),
       getDocs(query(collection(db, 'bookings'), where('providerId', '==', uid))),
-      getDocs(query(collection(db, 'messages'), where('channelType', '==', 'booking'))),
+      getDocs(query(collection(db, 'bookings'), where('providerUserId', '==', uid))),
+      getDocs(
+        query(
+          collection(db, 'messages'),
+          where('channelType', '==', 'booking'),
+          where('senderId', '==', uid)
+        )
+      ),
+      getDocs(
+        query(
+          collection(db, 'messages'),
+          where('channelType', '==', 'booking'),
+          where('receiverId', '==', uid)
+        )
+      ),
     ]);
 
     const bookingMap = new Map();
-    [...asCust.docs, ...asProv.docs].forEach((d) => bookingMap.set(d.id, normalizeDoc(d)));
-    const allMsgs = msgSnap.docs.map(normalizeDoc);
+    [...asCust.docs, ...asProv.docs, ...asProvUser.docs].forEach((d) => {
+      const b = normalizeDoc(d);
+      if (b) bookingMap.set(b._id, b);
+    });
+    const allMsgs = mergeDocsById(sentSnap.docs, recvSnap.docs);
 
     const conversations = await Promise.all(
       Array.from(bookingMap.values()).map(async (b) => {
         const peerId = b.customerId === uid ? b.providerUserId || b.providerId : b.customerId;
         const [peerDoc, srvSnap, provSnap] = await Promise.all([
-          peerId ? getUserDocByUid(peerId) : Promise.resolve(null),
-          b.serviceId ? getDoc(doc(db, 'services', b.serviceId)) : Promise.resolve(null),
-          b.providerId ? getDoc(doc(db, 'providers', b.providerId)) : Promise.resolve(null),
+          safeGetUserDoc(peerId),
+          b.serviceId ? getDoc(doc(db, 'services', b.serviceId)).catch(() => null) : Promise.resolve(null),
+          b.providerId ? getDoc(doc(db, 'providers', b.providerId)).catch(() => null) : Promise.resolve(null),
         ]);
         const prov = normalizeDoc(provSnap);
+        const srv = normalizeDoc(srvSnap);
+        const fallbackName =
+          b.customerId === uid
+            ? prov?.businessName || prov?.name || b.providerName || 'Service Provider'
+            : b.customerName || 'Customer';
         const bMsgs = allMsgs
           .filter((m) => m.bookingId === b._id)
           .sort((a, bMsg) => new Date(bMsg.createdAt || 0) - new Date(a.createdAt || 0));
@@ -46,13 +88,13 @@ export const chatService = {
           conversationId: `booking:${b._id}`,
           booking: {
             ...b,
-            service: normalizeDoc(srvSnap),
+            service: srv,
             provider: prov,
           },
           peer: {
             _id: peerId,
-            name: peerDoc?.name || prov?.name || 'User',
-            displayName: b.customerId === uid ? prov?.businessName || peerDoc?.name : peerDoc?.name,
+            name: peerDoc?.name || fallbackName,
+            displayName: b.customerId === uid ? prov?.businessName || peerDoc?.name || fallbackName : peerDoc?.name || fallbackName,
             role: b.customerId === uid ? 'provider' : 'customer',
           },
           lastMessage: bMsgs[0] || null,
@@ -69,12 +111,17 @@ export const chatService = {
   },
 
   getSupportContacts: async () => {
-    const snap = await getDocs(query(collection(db, 'users'), where('role', '==', 'admin')));
-    return snap.docs.map(normalizeDoc).filter((u) => !u.isDeleted && u.isActive !== false);
+    try {
+      const snap = await getDocs(query(collection(db, 'users'), where('role', '==', 'admin')));
+      return snap.docs.map(normalizeDoc).filter((u) => !u.isDeleted && u.isActive !== false);
+    } catch {
+      return [];
+    }
   },
 
   getMessagesByBooking: async (bookingId) => {
     const uid = auth.currentUser?.uid;
+    if (!uid) throw new Error('Not authenticated');
     const bSnap = await getDoc(doc(db, 'bookings', bookingId));
     const booking = normalizeDoc(bSnap);
     if (!booking) throw new Error('Booking not found');
@@ -82,17 +129,30 @@ export const chatService = {
       throw new Error('Unauthorized to access this booking chat');
     }
 
-    const q = query(collection(db, 'messages'), where('bookingId', '==', bookingId));
-    const snap = await getDocs(q);
-    const messages = snap.docs
-      .map(normalizeDoc)
-      .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+    const [sentSnap, recvSnap] = await Promise.all([
+      getDocs(
+        query(
+          collection(db, 'messages'),
+          where('bookingId', '==', bookingId),
+          where('senderId', '==', uid)
+        )
+      ),
+      getDocs(
+        query(
+          collection(db, 'messages'),
+          where('bookingId', '==', bookingId),
+          where('receiverId', '==', uid)
+        )
+      ),
+    ]);
+
+    const messages = sortAsc(mergeDocsById(sentSnap.docs, recvSnap.docs));
 
     const batch = writeBatch(db);
     let dirty = false;
-    snap.docs.forEach((d) => {
+    recvSnap.docs.forEach((d) => {
       const m = d.data();
-      if (m.receiverId === uid && !m.isRead) {
+      if (!m.isRead) {
         batch.update(d.ref, { isRead: true });
         dirty = true;
       }
@@ -102,30 +162,64 @@ export const chatService = {
     const peerId =
       booking.customerId === uid ? booking.providerUserId || booking.providerId : booking.customerId;
     const [peer, srvSnap, provSnap] = await Promise.all([
-      peerId ? getUserDocByUid(peerId) : Promise.resolve(null),
-      booking.serviceId ? getDoc(doc(db, 'services', booking.serviceId)) : Promise.resolve(null),
-      booking.providerId ? getDoc(doc(db, 'providers', booking.providerId)) : Promise.resolve(null),
+      safeGetUserDoc(peerId),
+      booking.serviceId ? getDoc(doc(db, 'services', booking.serviceId)).catch(() => null) : Promise.resolve(null),
+      booking.providerId ? getDoc(doc(db, 'providers', booking.providerId)).catch(() => null) : Promise.resolve(null),
     ]);
+    const prov = normalizeDoc(provSnap);
+    const srv = normalizeDoc(srvSnap);
+    const fallbackName =
+      booking.customerId === uid
+        ? prov?.businessName || prov?.name || booking.providerName || 'Service Provider'
+        : booking.customerName || 'Customer';
 
     return {
       booking: {
         ...booking,
-        service: normalizeDoc(srvSnap),
-        provider: normalizeDoc(provSnap),
+        service: srv,
+        provider: prov,
       },
-      peer: peer || { _id: peerId, name: 'Participant', role: 'user' },
+      peer: peer || { _id: peerId, name: fallbackName, role: booking.customerId === uid ? 'provider' : 'customer' },
       messages,
     };
   },
 
   subscribeToBookingMessages: (bookingId, callback) => {
-    const q = query(collection(db, 'messages'), where('bookingId', '==', bookingId));
-    return onSnapshot(q, (snap) => {
-      const messages = snap.docs
-        .map(normalizeDoc)
-        .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
-      callback(messages);
-    });
+    const uid = auth.currentUser?.uid;
+    if (!uid || !bookingId) return () => {};
+
+    let sentDocs = [];
+    let recvDocs = [];
+    const emit = () => callback(sortAsc(mergeDocsById(sentDocs, recvDocs)));
+
+    const unsubSent = onSnapshot(
+      query(
+        collection(db, 'messages'),
+        where('bookingId', '==', bookingId),
+        where('senderId', '==', uid)
+      ),
+      (snap) => {
+        sentDocs = snap.docs;
+        emit();
+      }
+    );
+
+    const unsubRecv = onSnapshot(
+      query(
+        collection(db, 'messages'),
+        where('bookingId', '==', bookingId),
+        where('receiverId', '==', uid)
+      ),
+      (snap) => {
+        recvDocs = snap.docs;
+        emit();
+      }
+    );
+
+    return () => {
+      unsubSent();
+      unsubRecv();
+    };
   },
 
   sendBookingMessage: async ({ bookingId, receiverId, content, messageType = 'text' }) => {
@@ -137,6 +231,7 @@ export const chatService = {
       senderId: uid,
       sender: { _id: uid },
       receiverId,
+      participants: [uid, receiverId].filter(Boolean),
       content: String(content || '').trim(),
       messageType,
       isRead: false,
@@ -161,17 +256,29 @@ export const chatService = {
   getSupportMessages: async (peerId) => {
     const uid = auth.currentUser?.uid;
     if (!uid) return [];
-    const snap = await getDocs(
-      query(collection(db, 'messages'), where('channelType', '==', 'support'))
-    );
-    return snap.docs
-      .map(normalizeDoc)
-      .filter(
+    const [sentSnap, recvSnap] = await Promise.all([
+      getDocs(
+        query(
+          collection(db, 'messages'),
+          where('channelType', '==', 'support'),
+          where('senderId', '==', uid)
+        )
+      ),
+      getDocs(
+        query(
+          collection(db, 'messages'),
+          where('channelType', '==', 'support'),
+          where('receiverId', '==', uid)
+        )
+      ),
+    ]);
+    return sortAsc(
+      mergeDocsById(sentSnap.docs, recvSnap.docs).filter(
         (m) =>
           (m.senderId === uid && m.receiverId === peerId) ||
           (m.senderId === peerId && m.receiverId === uid)
       )
-      .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+    );
   },
 
   sendSupportMessage: async ({ receiverId, content }) => {
@@ -182,6 +289,7 @@ export const chatService = {
       senderId: uid,
       sender: { _id: uid },
       receiverId,
+      participants: [uid, receiverId].filter(Boolean),
       content: String(content || '').trim(),
       messageType: 'text',
       isRead: false,

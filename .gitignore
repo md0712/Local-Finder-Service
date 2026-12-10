@@ -42,5 +42,8 @@ coverage/
 # Local Netlify folder
 .netlify
 
+# Local Vercel folder
+.vercel
+
 # Firebase service account key
 serviceAccountKey.json

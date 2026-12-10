@@ -2,8 +2,17 @@ const mongoose = require('mongoose');
 
 let memoryServer = null;
 
-const getMongoUri = () =>
-  (process.env.MONGODB_URI || process.env.MONGO_URI || '').trim();
+const getMongoUri = () => {
+  let raw = (process.env.MONGODB_URI || process.env.MONGO_URI || '').trim();
+  raw = raw.replace(/^(MONGODB_URI|MONGO_URI)\s*=\s*/i, '').trim();
+  if (
+    (raw.startsWith('"') && raw.endsWith('"')) ||
+    (raw.startsWith("'") && raw.endsWith("'"))
+  ) {
+    raw = raw.slice(1, -1).trim();
+  }
+  return raw;
+};
 
 const connectDatabase = async () => {
   if (mongoose.connection.readyState === 1) {

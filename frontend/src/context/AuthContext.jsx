@@ -1,4 +1,5 @@
 import React, { createContext, useState, useEffect, useCallback } from 'react';
+import { auth } from '../firebase';
 import { authService } from '../services/authService';
 
 export const AuthContext = createContext(null);
@@ -6,65 +7,79 @@ export const AuthContext = createContext(null);
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [providerProfile, setProviderProfile] = useState(null);
-  const [token, setToken] = useState(() => localStorage.getItem('lsf_token'));
+  const [token, setToken] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const loadUser = useCallback(async () => {
-    const savedToken = localStorage.getItem('lsf_token');
-    if (!savedToken) {
+    const fbUser = auth.currentUser;
+    if (!fbUser) {
+      setUser(null);
+      setProviderProfile(null);
+      setToken(null);
       setLoading(false);
       return;
     }
     try {
-      const data = await authService.getMe();
-      setUser(data.user);
-      setProviderProfile(data.providerProfile || null);
+      const [idToken, data] = await Promise.all([fbUser.getIdToken(), authService.getMe()]);
+      const status =
+        data.user?.accountStatus || (data.user?.isActive === false ? 'suspended' : 'active');
+      if (data.user?.isDeleted || status !== 'active') {
+        await authService.logout();
+        setUser(null);
+        setProviderProfile(null);
+        setToken(null);
+      } else {
+        setToken(idToken);
+        setUser(data.user);
+        setProviderProfile(data.providerProfile || null);
+      }
     } catch {
-      localStorage.removeItem('lsf_token');
-      setToken(null);
       setUser(null);
       setProviderProfile(null);
+      setToken(null);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadUser();
+    const unsubscribe = authService.onAuthChange(async (fbUser) => {
+      if (!fbUser) {
+        setUser(null);
+        setProviderProfile(null);
+        setToken(null);
+        setLoading(false);
+        return;
+      }
+      await loadUser();
+    });
+    return () => unsubscribe();
   }, [loadUser]);
 
   const login = async (credentials) => {
     const data = await authService.login(credentials);
-    localStorage.setItem('lsf_token', data.token);
     setToken(data.token);
     setUser(data.user);
-    await loadUser();
+    setProviderProfile(data.providerProfile || null);
     return data;
   };
 
   const register = async (payload) => {
     const data = await authService.register(payload);
-    localStorage.setItem('lsf_token', data.token);
     setToken(data.token);
     setUser(data.user);
-    await loadUser();
+    setProviderProfile(data.providerProfile || null);
     return data;
   };
 
   const setAuthFromResponse = async (data) => {
-    localStorage.setItem('lsf_token', data.token);
-    setToken(data.token);
-    setUser(data.user);
-    await loadUser();
+    setToken(data.token || null);
+    setUser(data.user || null);
+    setProviderProfile(data.providerProfile || null);
   };
 
   const logout = async () => {
-    try {
-      await authService.logout();
-    } catch {
-      // ignore
-    }
-    localStorage.removeItem('lsf_token');
+    await authService.logout().catch(() => {});
     setToken(null);
     setUser(null);
     setProviderProfile(null);

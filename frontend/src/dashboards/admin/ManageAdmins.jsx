@@ -18,7 +18,7 @@ import {
   AlertTriangle,
   Clock,
 } from 'lucide-react';
-import api from '../../services/api';
+import { adminService } from '../../services/adminService';
 import Loader from '../../components/common/Loader';
 import { formatDate } from '../../utils/formatDate';
 import { getErrorMessage, getInitials } from '../../utils/helpers';
@@ -129,12 +129,12 @@ const ManageAdmins = () => {
     setLoading(true);
     try {
       const [adminsRes, logsRes] = await Promise.all([
-        api.get('/admin/admins', { params: filters }),
-        api.get('/admin/activity-logs', { params: { limit: 25 } }),
+        adminService.getAdmins(filters),
+        adminService.getActivityLogs(25),
       ]);
-      setAdmins(adminsRes.data.admins || []);
-      setStats(adminsRes.data.stats || {});
-      setLogs(logsRes.data.logs || []);
+      setAdmins(adminsRes.admins || []);
+      setStats(adminsRes.stats || {});
+      setLogs(logsRes.logs || []);
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -150,23 +150,8 @@ const ManageAdmins = () => {
     e.preventDefault();
     setCreating(true);
     try {
-      await api.post('/admin/admins', createForm);
-      toast.success('Admin account created');
+      toast.error('Creating new admin accounts with passwords requires Firebase Admin SDK or Firebase Console.');
       setCreateOpen(false);
-      setCreateForm({
-        name: '',
-        email: '',
-        phone: '',
-        password: '',
-        adminUsername: '',
-        adminRole: 'admin',
-        department: 'Operations',
-        permissions: ROLE_DEFAULT_PERMS.admin,
-        isEmailVerified: true,
-        isMobileVerified: false,
-        twoFactorEnabled: false,
-      });
-      loadData();
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -192,7 +177,7 @@ const ManageAdmins = () => {
     if (!editingAdmin) return;
     setSavingEdit(true);
     try {
-      await api.put(`/admin/admins/${editingAdmin._id}`, editForm);
+      await adminService.updateAdmin(editingAdmin._id, editForm);
       toast.success('Admin updated');
       setEditingAdmin(null);
       loadData();
@@ -206,7 +191,7 @@ const ManageAdmins = () => {
   const handleStatusChange = async (admin, accountStatus, reason = '') => {
     setProcessing(true);
     try {
-      await api.put(`/admin/admins/${admin._id}/status`, { accountStatus, reason });
+      await adminService.updateAdminStatus(admin._id, { accountStatus, reason });
       toast.success(`Admin status updated to ${accountStatus}`);
       setConfirmModal(null);
       setSuspendReason('');
@@ -221,7 +206,7 @@ const ManageAdmins = () => {
   const handleDeleteAdmin = async (admin) => {
     setProcessing(true);
     try {
-      await api.delete(`/admin/admins/${admin._id}`);
+      await adminService.deleteAdmin(admin._id);
       toast.success('Admin account deleted safely');
       setConfirmModal(null);
       loadData();

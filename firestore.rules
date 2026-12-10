@@ -1,0 +1,201 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+// Collection: users/{uid}
+//   - uid: string (required, matches document ID)
+//   - name: string (required, 1..80 chars)
+//   - email: string (required)
+//   - phone: string (optional)
+//   - role: string (required: 'customer' | 'provider' | 'admin')
+//   - accountStatus: string (optional: 'active' | 'inactive' | 'suspended')
+//   - createdAt: timestamp (required)
+//
+// Collection: providers/{providerId}
+//   - userId: string (required)
+//   - name / businessName: string (required)
+//   - categoryId: string, categories: list, services: list
+//   - rating: number, status / verificationStatus: string
+//   - createdAt: timestamp
+//
+// Collection: services/{serviceId}
+//   - providerId: string (required)
+//   - categoryId: string (required)
+//   - title / name: string (required)
+//   - price: number (>= 0)
+//   - status: string, isActive: bool
+//
+// Collection: categories/{categoryId}
+//   - name: string (required)
+//   - description: string, image: string, icon: string
+//   - status: string, isActive: bool
+//
+// Collection: bookings/{bookingId}, reviews/{reviewId},
+//   payments/{paymentId}, messages/{messageId},
+//   notifications/{notificationId}, settings/{docId}, auditLogs/{logId}
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.role == 'admin' ||
+        request.auth.token.adminRole in [
+          'super_admin',
+          'admin',
+          'booking_manager',
+          'provider_manager',
+          'customer_support',
+          'finance_manager'
+        ]
+      );
+    }
+
+    function isValidUserCreate(data) {
+      return data.uid == request.auth.uid
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 80
+        && data.email is string && data.email.size() > 3
+        && data.role in ['customer', 'provider'];
+    }
+
+    function isValidUserSelfUpdate(newData, oldData) {
+      return newData.uid == oldData.uid
+        && newData.role == oldData.role
+        && (!('adminRole' in newData) || newData.adminRole == oldData.get('adminRole', null))
+        && (!('permissions' in newData) || newData.permissions == oldData.get('permissions', []))
+        && newData.get('accountStatus', 'active') == oldData.get('accountStatus', 'active')
+        && newData.get('isActive', true) == oldData.get('isActive', true);
+    }
+
+    function isValidCategory(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() <= 80;
+    }
+
+    function isValidService(data) {
+      return data.providerId is string
+        && data.title is string && data.title.size() > 0
+        && data.price is number && data.price >= 0;
+    }
+
+    function isBookingParticipant(data) {
+      return isAuthenticated() && (
+        data.customerId == request.auth.uid ||
+        data.providerId == request.auth.uid ||
+        data.providerUserId == request.auth.uid
+      );
+    }
+
+    // Users collection: owner can read & create (customer/provider only) & update non-privileged fields
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && isValidUserCreate(request.resource.data);
+      allow update: if isAdmin() || (isOwner(userId) && isValidUserSelfUpdate(request.resource.data, resource.data));
+      allow delete: if isAdmin();
+    }
+
+    // Categories: public read (frontend filters inactive); only admins write
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidCategory(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Providers: public read (frontend filters pending/rejected); owner can update profile (not verificationStatus); admin full access
+    match /providers/{providerId} {
+      allow read: if true;
+      allow create: if isOwner(providerId)
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.get('verificationStatus', 'pending') == 'pending';
+      allow update: if isAdmin() || (
+        isOwner(providerId)
+        && request.resource.data.get('verificationStatus', 'pending') == resource.data.get('verificationStatus', 'pending')
+        && request.resource.data.get('status', 'pending') == resource.data.get('status', 'pending')
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Services: public read (frontend filters inactive); provider owner or admin can create/update/delete
+    match /services/{serviceId} {
+      allow read: if true;
+      allow create: if (isOwner(request.resource.data.providerId) || isAdmin()) && isValidService(request.resource.data);
+      allow update: if (isOwner(resource.data.providerId) || isAdmin()) && isValidService(request.resource.data);
+      allow delete: if isOwner(resource.data.providerId) || isAdmin();
+    }
+
+    // Bookings: customer, assigned provider, or admin
+    match /bookings/{bookingId} {
+      allow read: if isBookingParticipant(resource.data) || isAdmin();
+      allow create: if isAuthenticated() && request.resource.data.customerId == request.auth.uid;
+      allow update: if isBookingParticipant(resource.data) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Private booking messages: only booking participants (customer & assigned provider)
+    match /messages/{messageId} {
+      allow read: if isAuthenticated() && (
+        (resource.data.channelType == 'booking' &&
+          isBookingParticipant(get(/databases/$(database)/documents/bookings/$(resource.data.bookingId)).data)) ||
+        (resource.data.channelType == 'support' &&
+          (resource.data.senderId == request.auth.uid || resource.data.receiverId == request.auth.uid || isAdmin()))
+      );
+      allow create: if isAuthenticated()
+        && request.resource.data.senderId == request.auth.uid
+        && (
+          (request.resource.data.channelType == 'booking' &&
+            isBookingParticipant(get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data)) ||
+          (request.resource.data.channelType == 'support')
+        );
+      allow update: if isAuthenticated() && resource.data.receiverId == request.auth.uid;
+      allow delete: if false;
+    }
+
+    // Reviews: public read for visible reviews; customer create; admin moderate
+    match /reviews/{reviewId} {
+      allow read: if resource.data.get('isVisible', true) == true || isAdmin();
+      allow create: if isAuthenticated()
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5;
+      allow update, delete: if isAdmin();
+    }
+
+    // Payments: customer, provider, or admin
+    match /payments/{paymentId} {
+      allow read: if isAuthenticated() && (
+        resource.data.customerId == request.auth.uid ||
+        resource.data.providerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isAuthenticated() && request.resource.data.customerId == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    // Notifications: recipient only
+    match /notifications/{notificationId} {
+      allow read, update: if isOwner(resource.data.userId);
+      allow create: if isAuthenticated();
+      allow delete: if isOwner(resource.data.userId) || isAdmin();
+    }
+
+    // Platform settings & immutable audit logs
+    match /settings/{docId} {
+      allow read: if docId == 'default' || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /auditLogs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin();
+      allow update, delete: if false;
+    }
+  }
+}

@@ -16,26 +16,15 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import api from '../services/api';
+import { chatService } from '../services/chatService';
+import { getUserDocByUid } from '../services/firestoreHelpers';
 import { useAuth } from '../hooks/useAuth';
-import { SocketContext } from '../context/SocketContext';
 import { getInitials, getErrorMessage } from '../utils/helpers';
 import { formatDate } from '../utils/formatDate';
 import BackButton from '../components/common/BackButton';
 import BookingStatus from '../components/booking/BookingStatus';
 
-const rawSocketUrl = import.meta.env.VITE_SOCKET_URL;
-const isLocalSocket =
-  rawSocketUrl && /^https?:\/\/(localhost|127\.0\.0\.1)/i.test(rawSocketUrl);
-const BACKEND_ORIGIN =
-  (import.meta.env.PROD && isLocalSocket ? '' : rawSocketUrl) ||
-  (typeof window !== 'undefined' ? window.location.origin : '');
-
-const resolveMediaUrl = (url) => {
-  if (!url) return '';
-  if (url.startsWith('http://') || url.startsWith('https://')) return url;
-  return `${BACKEND_ORIGIN}${url}`;
-};
+const resolveMediaUrl = (url) => url || '';
 
 const formatSeconds = (sec) => {
   const m = Math.floor(sec / 60);
@@ -45,7 +34,6 @@ const formatSeconds = (sec) => {
 
 const Chat = () => {
   const { user } = useAuth();
-  const { socket } = useContext(SocketContext);
   const [searchParams] = useSearchParams();
   const initialBookingId = searchParams.get('bookingId');
   const initialPeer = searchParams.get('peer');
@@ -73,8 +61,8 @@ const Chat = () => {
 
   const loadBookingConversations = async () => {
     try {
-      const res = await api.get('/messages/bookings');
-      setBookingConversations(res.data.conversations || []);
+      const conversations = await chatService.getBookingConversations();
+      setBookingConversations(conversations);
     } catch {
       // ignore
     }
@@ -82,12 +70,9 @@ const Chat = () => {
 
   const loadSupportData = async () => {
     try {
-      const [convRes, contactRes] = await Promise.all([
-        api.get('/messages/conversations'),
-        api.get('/messages/contacts'),
-      ]);
-      setSupportConversations(convRes.data.conversations || []);
-      setSupportContacts(contactRes.data.contacts || []);
+      const contacts = await chatService.getSupportContacts();
+      setSupportConversations([]);
+      setSupportContacts(contacts);
     } catch {
       // ignore
     }
@@ -95,11 +80,10 @@ const Chat = () => {
 
   const loadBookingMessages = async (bookingId) => {
     try {
-      const res = await api.get(`/messages/booking/${bookingId}`);
-      setActiveBooking(res.data.booking);
-      setActivePeer(res.data.peer);
-      setMessages(res.data.messages || []);
-      if (socket) socket.emit('chat:join', { bookingId });
+      const res = await chatService.getMessagesByBooking(bookingId);
+      setActiveBooking(res.booking);
+      setActivePeer(res.peer);
+      setMessages(res.messages || []);
       loadBookingConversations();
     } catch (err) {
       toast.error(getErrorMessage(err, 'Unable to open booking conversation'));
@@ -108,11 +92,13 @@ const Chat = () => {
 
   const loadSupportMessages = async (peerId) => {
     try {
-      const res = await api.get(`/messages/${peerId}`);
+      const [peer, msgs] = await Promise.all([
+        getUserDocByUid(peerId),
+        chatService.getSupportMessages(peerId),
+      ]);
       setActiveBooking(null);
-      setActivePeer(res.data.peer);
-      setMessages(res.data.messages || []);
-      if (socket) socket.emit('chat:join', { peerId });
+      setActivePeer(peer || { _id: peerId, name: 'Support', role: 'admin' });
+      setMessages(msgs || []);
     } catch (err) {
       toast.error(getErrorMessage(err, 'Unable to open support chat'));
     }
@@ -130,29 +116,14 @@ const Chat = () => {
   }, [initialBookingId, initialPeer]);
 
   useEffect(() => {
-    if (!socket) return;
-    const handleIncoming = (msg) => {
-      const matchesActiveBooking =
-        activeBooking && msg.booking && String(msg.booking) === String(activeBooking._id);
-      const matchesSupport =
-        !activeBooking &&
-        activePeer &&
-        !msg.booking &&
-        (String(msg.sender?._id || msg.sender) === String(activePeer._id) ||
-          String(msg.recipient?._id || msg.recipient) === String(activePeer._id));
-
-      if (matchesActiveBooking || matchesSupport) {
-        setMessages((prev) => {
-          if (prev.some((m) => m._id === msg._id)) return prev;
-          return [...prev, msg];
-        });
-      }
+    if (!activeBooking?._id) return undefined;
+    const unsubscribe = chatService.subscribeToBookingMessages(activeBooking._id, (msgs) => {
+      setMessages(msgs);
       loadBookingConversations();
-      loadSupportData();
-    };
-    socket.on('chat:message', handleIncoming);
-    return () => socket.off('chat:message', handleIncoming);
-  }, [socket, activeBooking, activePeer]);
+    });
+    return () => unsubscribe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeBooking?._id]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -186,11 +157,17 @@ const Chat = () => {
     setSending(true);
 
     try {
-      const payload = activeBooking?._id
-        ? { bookingId: activeBooking._id, content }
-        : { recipientId: activePeer._id, content };
-      const res = await api.post('/messages', payload);
-      appendSentMessage(res.data.message);
+      const msg = activeBooking?._id
+        ? await chatService.sendBookingMessage({
+            bookingId: activeBooking._id,
+            receiverId: activePeer?._id,
+            content,
+          })
+        : await chatService.sendSupportMessage({
+            receiverId: activePeer._id,
+            content,
+          });
+      appendSentMessage(msg);
     } catch (err) {
       toast.error(getErrorMessage(err, 'Failed to send message'));
     } finally {
@@ -199,30 +176,8 @@ const Chat = () => {
   };
 
   const handleImageSelect = async (e) => {
-    const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || (!activeBooking?._id && !activePeer?._id)) return;
-
-    const formData = new FormData();
-    if (activeBooking?._id) {
-      formData.append('bookingId', activeBooking._id);
-    } else {
-      formData.append('recipientId', activePeer._id);
-    }
-    formData.append('messageType', 'image');
-    formData.append('media', file);
-
-    setSending(true);
-    try {
-      const res = await api.post('/messages', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-      appendSentMessage(res.data.message);
-    } catch (err) {
-      toast.error(getErrorMessage(err, 'Failed to send image'));
-    } finally {
-      setSending(false);
-    }
+    toast.error('Image attachments require Firebase Storage to be enabled.');
   };
 
   const startVoiceRecording = async () => {
@@ -252,27 +207,7 @@ const Chat = () => {
           return;
         }
 
-        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-        const formData = new FormData();
-        if (activeBooking?._id) {
-          formData.append('bookingId', activeBooking._id);
-        } else if (activePeer?._id) {
-          formData.append('recipientId', activePeer._id);
-        }
-        formData.append('messageType', 'voice');
-        formData.append('media', audioBlob, `voice-${Date.now()}.webm`);
-
-        setSending(true);
-        try {
-          const res = await api.post('/messages', formData, {
-            headers: { 'Content-Type': 'multipart/form-data' },
-          });
-          appendSentMessage(res.data.message);
-        } catch {
-          toast.error('Failed to send voice message');
-        } finally {
-          setSending(false);
-        }
+        toast.error('Voice attachments require Firebase Storage to be enabled.');
       };
 
       mediaRecorderRef.current = recorder;

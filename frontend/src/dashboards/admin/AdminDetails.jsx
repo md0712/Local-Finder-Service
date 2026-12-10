@@ -16,7 +16,7 @@ import {
   CheckCircle2,
   XCircle,
 } from 'lucide-react';
-import api from '../../services/api';
+import { adminService } from '../../services/adminService';
 import Loader from '../../components/common/Loader';
 import { formatDate } from '../../utils/formatDate';
 import { getErrorMessage, getInitials } from '../../utils/helpers';
@@ -38,8 +38,8 @@ const AdminDetails = () => {
   const loadAdmin = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.get(`/admin/admins/${id}`);
-      setData(res.data);
+      const res = await adminService.getAdminById(id);
+      setData(res);
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -53,7 +53,7 @@ const AdminDetails = () => {
 
   const toggleVerification = async (field, currentVal) => {
     try {
-      await api.put(`/admin/admins/${id}`, { [field]: !currentVal });
+      await adminService.updateAdmin(id, { [field]: !currentVal });
       toast.success('Verification status updated');
       loadAdmin();
     } catch (err) {

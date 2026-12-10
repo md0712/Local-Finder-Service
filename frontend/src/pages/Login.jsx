@@ -14,13 +14,13 @@ const DEMO_ACCOUNTS = [
   },
   {
     label: 'Provider',
-    email: 'rajesh.electric@demo.com',
-    password: 'ProviderPassword123!',
+    email: 'voltcare@localservicefinder.com',
+    password: 'Provider@123456',
   },
   {
     label: 'Admin',
     email: 'admin@localservicefinder.com',
-    password: 'AdminPassword123!',
+    password: 'Admin@123456',
   },
 ];
 

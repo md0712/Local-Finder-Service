@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import api from '../../services/api';
+import { adminService } from '../../services/adminService';
 import BookingStatus from '../../components/booking/BookingStatus';
 import Loader from '../../components/common/Loader';
 import { formatDate } from '../../utils/formatDate';
@@ -10,9 +10,9 @@ const ManageBookings = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api
-      .get('/admin/bookings')
-      .then((res) => setBookings(res.data.bookings || []))
+    adminService
+      .getBookings()
+      .then((res) => setBookings(res.bookings || []))
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);

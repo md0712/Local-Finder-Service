@@ -21,7 +21,7 @@ import {
   X,
   AlertTriangle,
 } from 'lucide-react';
-import api from '../../services/api';
+import { adminService } from '../../services/adminService';
 import Loader from '../../components/common/Loader';
 import Pagination from '../../components/common/Pagination';
 import { formatDate } from '../../utils/formatDate';
@@ -95,18 +95,16 @@ const ManageUsers = () => {
   const loadUsers = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.get('/admin/users', {
-        params: {
-          ...filters,
-          page,
-          limit: 15,
-        },
+      const res = await adminService.getUsers({
+        ...filters,
+        page,
+        limit: 15,
       });
-      setUsers(res.data.users || []);
+      setUsers(res.users || []);
       setSelectedIds([]);
-      setStats(res.data.stats || {});
-      setPages(res.data.pages || 1);
-      setTotal(res.data.total || 0);
+      setStats(res.stats || {});
+      setPages(res.pages || 1);
+      setTotal(res.total || 0);
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -150,7 +148,7 @@ const ManageUsers = () => {
     if (!editingUser) return;
     setSavingEdit(true);
     try {
-      await api.put(`/admin/users/${editingUser._id}`, {
+      await adminService.updateUser(editingUser._id, {
         name: editForm.name,
         phone: editForm.phone,
         address: {
@@ -171,7 +169,7 @@ const ManageUsers = () => {
   const handleStatusChange = async (user, nextStatus, reason = '') => {
     setProcessingAction(true);
     try {
-      await api.put(`/admin/users/${user._id}/status`, {
+      await adminService.updateUserStatus(user._id, {
         accountStatus: nextStatus,
         reason,
       });
@@ -189,7 +187,7 @@ const ManageUsers = () => {
   const handleDeleteUser = async (user) => {
     setProcessingAction(true);
     try {
-      await api.delete(`/admin/users/${user._id}`);
+      await adminService.deleteUser(user._id);
       toast.success('User deleted. Booking and payment records retained.');
       setConfirmModal(null);
       loadUsers();
@@ -224,7 +222,7 @@ const ManageUsers = () => {
     try {
       await Promise.all(
         selectedIds.map((id) =>
-          api.put(`/admin/users/${id}/status`, { accountStatus: nextStatus })
+          adminService.updateUserStatus(id, { accountStatus: nextStatus })
         )
       );
       toast.success(`Updated ${selectedIds.length} user(s) to ${nextStatus}`);

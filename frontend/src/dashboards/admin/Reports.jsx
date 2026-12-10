@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import api from '../../services/api';
+import { adminService } from '../../services/adminService';
 import Loader from '../../components/common/Loader';
 import { formatCurrency } from '../../utils/formatCurrency';
 
@@ -8,9 +8,9 @@ const Reports = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api
-      .get('/admin/reports')
-      .then((res) => setReports(res.data.reports))
+    adminService
+      .getReports()
+      .then((res) => setReports(res.reports))
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);

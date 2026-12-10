@@ -18,7 +18,7 @@ import {
   CreditCard,
   FileText,
 } from 'lucide-react';
-import api from '../../services/api';
+import { adminService } from '../../services/adminService';
 import Loader from '../../components/common/Loader';
 import { formatDate } from '../../utils/formatDate';
 import { formatCurrency } from '../../utils/formatCurrency';
@@ -49,8 +49,8 @@ const UserDetails = () => {
   const loadUser = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.get(`/admin/users/${id}`);
-      setData(res.data);
+      const res = await adminService.getUserById(id);
+      setData(res);
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -65,7 +65,7 @@ const UserDetails = () => {
   const handleStatusChange = async (accountStatus) => {
     if (accountStatus === 'suspended' && !window.confirm('Suspend this user account?')) return;
     try {
-      await api.put(`/admin/users/${id}/status`, { accountStatus });
+      await adminService.updateUserStatus(id, { accountStatus });
       toast.success(`Account status updated to ${accountStatus}`);
       loadUser();
     } catch (err) {
@@ -76,7 +76,7 @@ const UserDetails = () => {
   const handleVerifyProvider = async (verificationStatus) => {
     if (!data?.providerProfile?._id) return;
     try {
-      await api.put(`/admin/providers/${data.providerProfile._id}/verify`, { verificationStatus });
+      await adminService.verifyProvider(data.providerProfile._id, verificationStatus);
       toast.success(`Provider ${verificationStatus}`);
       loadUser();
     } catch (err) {
@@ -93,7 +93,7 @@ const UserDetails = () => {
       return;
     }
     try {
-      await api.delete(`/admin/users/${id}`);
+      await adminService.deleteUser(id);
       toast.success('User account deleted');
       navigate('/admin/users');
     } catch (err) {

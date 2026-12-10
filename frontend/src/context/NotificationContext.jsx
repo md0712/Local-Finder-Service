@@ -1,13 +1,14 @@
 import React, { createContext, useState, useEffect, useCallback, useContext } from 'react';
+import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import { db } from '../firebase';
+import { normalizeDoc } from '../services/firestoreHelpers';
 import { notificationService } from '../services/notificationService';
 import { AuthContext } from './AuthContext';
-import { SocketContext } from './SocketContext';
 
 export const NotificationContext = createContext(null);
 
 export const NotificationProvider = ({ children }) => {
-  const { isAuthenticated } = useContext(AuthContext);
-  const { socket } = useContext(SocketContext);
+  const { user, isAuthenticated } = useContext(AuthContext);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
 
@@ -27,18 +28,29 @@ export const NotificationProvider = ({ children }) => {
   }, [isAuthenticated]);
 
   useEffect(() => {
-    fetchNotifications();
-  }, [fetchNotifications]);
+    if (!isAuthenticated || !user?._id) {
+      setNotifications([]);
+      setUnreadCount(0);
+      return undefined;
+    }
 
-  useEffect(() => {
-    if (!socket) return;
-    const handleNew = (notif) => {
-      setNotifications((prev) => [notif, ...prev]);
-      setUnreadCount((prev) => prev + 1);
-    };
-    socket.on('notification:new', handleNew);
-    return () => socket.off('notification:new', handleNew);
-  }, [socket]);
+    const q = query(collection(db, 'notifications'), where('userId', '==', user._id));
+    const unsubscribe = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map(normalizeDoc)
+          .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+        setNotifications(list);
+        setUnreadCount(list.filter((n) => !n.isRead).length);
+      },
+      () => {
+        fetchNotifications();
+      }
+    );
+
+    return () => unsubscribe();
+  }, [isAuthenticated, user?._id, fetchNotifications]);
 
   const markAsRead = async (id) => {
     await notificationService.markAsRead(id);

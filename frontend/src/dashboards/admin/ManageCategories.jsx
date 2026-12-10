@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Trash2, Plus } from 'lucide-react';
-import api from '../../services/api';
+import { categoryService } from '../../services/categoryService';
 import Button from '../../components/common/Button';
 import { getErrorMessage } from '../../utils/helpers';
 
@@ -12,8 +12,8 @@ const ManageCategories = () => {
 
   const loadCategories = async () => {
     try {
-      const res = await api.get('/categories');
-      setCategories(res.data.categories || []);
+      const res = await categoryService.getCategories({ includeInactive: true });
+      setCategories(res.categories || []);
     } catch {
       // ignore
     }
@@ -26,7 +26,7 @@ const ManageCategories = () => {
   const handleAdd = async (e) => {
     e.preventDefault();
     try {
-      await api.post('/categories', { name, description });
+      await categoryService.createCategory({ name, description });
       toast.success('Category created');
       setName('');
       setDescription('');
@@ -38,7 +38,7 @@ const ManageCategories = () => {
 
   const handleDelete = async (id) => {
     try {
-      await api.delete(`/categories/${id}`);
+      await categoryService.deleteCategory(id);
       toast.success('Category deleted');
       loadCategories();
     } catch (err) {

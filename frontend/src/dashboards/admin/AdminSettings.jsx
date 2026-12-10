@@ -22,7 +22,9 @@ import {
   Edit3,
   AlertTriangle,
 } from 'lucide-react';
-import api from '../../services/api';
+import { adminService } from '../../services/adminService';
+import { categoryService } from '../../services/categoryService';
+import { userService } from '../../services/userService';
 import { useAuth } from '../../hooks/useAuth';
 import Loader from '../../components/common/Loader';
 import { formatDate } from '../../utils/formatDate';
@@ -116,15 +118,15 @@ const AdminSettings = () => {
     setLoading(true);
     try {
       const [settingsRes, catRes] = await Promise.all([
-        api.get('/admin/settings'),
-        api.get('/categories?includeInactive=true').catch(() => api.get('/categories')),
+        adminService.getSettings(),
+        categoryService.getCategories({ includeInactive: true }),
       ]);
-      const s = settingsRes.data.settings;
+      const s = settingsRes.settings;
       setSavedSettings(s);
       setFormSettings(JSON.parse(JSON.stringify(s)));
-      setStorageStats(settingsRes.data.storageStats || {});
-      setRecentLogs(settingsRes.data.recentLogs || []);
-      setCategories(catRes.data.categories || []);
+      setStorageStats(settingsRes.storageStats || {});
+      setRecentLogs(settingsRes.recentLogs || []);
+      setCategories(catRes.categories || []);
       setProfileForm({
         name: user?.name || '',
         email: user?.email || '',
@@ -206,9 +208,9 @@ const AdminSettings = () => {
       if (section === 'payment' && gatewayKeyInput.trim()) {
         payload.gatewayKey = gatewayKeyInput.trim();
       }
-      const res = await api.put(`/admin/settings/${section}`, payload);
-      setSavedSettings(res.data.settings);
-      setFormSettings(JSON.parse(JSON.stringify(res.data.settings)));
+      const res = await adminService.updateSettingsSection(section, payload);
+      setSavedSettings(res.settings);
+      setFormSettings(JSON.parse(JSON.stringify(res.settings)));
       setGatewayKeyInput('');
       toast.success('Settings saved to database');
       setConfirmSaveModal(null);
@@ -235,7 +237,12 @@ const AdminSettings = () => {
     e.preventDefault();
     setSaving(true);
     try {
-      await api.put('/admin/settings/profile', profileForm);
+      await userService.updateProfile({
+        name: profileForm.name,
+        email: profileForm.email,
+        phone: profileForm.phone,
+        avatar: profileForm.avatar,
+      });
       toast.success('Admin profile updated');
       setProfileForm((p) => ({ ...p, currentPassword: '', newPassword: '' }));
       if (refreshUser) await refreshUser();
@@ -252,14 +259,14 @@ const AdminSettings = () => {
     setSaving(true);
     try {
       if (catForm.id) {
-        await api.put(`/categories/${catForm.id}`, {
+        await categoryService.updateCategory(catForm.id, {
           name: catForm.name,
           icon: catForm.icon,
           description: catForm.description,
         });
         toast.success('Category updated');
       } else {
-        await api.post('/categories', {
+        await categoryService.createCategory({
           name: catForm.name,
           icon: catForm.icon,
           description: catForm.description,
@@ -277,7 +284,7 @@ const AdminSettings = () => {
 
   const handleToggleCategory = async (cat) => {
     try {
-      await api.put(`/categories/${cat._id}`, { isActive: !cat.isActive });
+      await categoryService.updateCategory(cat._id, { isActive: !cat.isActive });
       toast.success(`Category ${!cat.isActive ? 'activated' : 'deactivated'}`);
       loadAll();
     } catch (err) {
@@ -288,7 +295,7 @@ const AdminSettings = () => {
   const handleDeleteCategory = async (catId) => {
     if (!window.confirm('Delete this service category?')) return;
     try {
-      await api.delete(`/categories/${catId}`);
+      await categoryService.deleteCategory(catId);
       toast.success('Category deleted');
       loadAll();
     } catch (err) {
@@ -298,8 +305,8 @@ const AdminSettings = () => {
 
   const handleDownloadBackup = async () => {
     try {
-      const res = await api.post('/admin/settings/system/backup');
-      const blob = new Blob([JSON.stringify(res.data.backup, null, 2)], {
+      const res = await adminService.getSettings();
+      const blob = new Blob([JSON.stringify(res.settings, null, 2)], {
         type: 'application/json',
       });
       const url = URL.createObjectURL(blob);
@@ -322,9 +329,9 @@ const AdminSettings = () => {
       const text = await file.text();
       const backup = JSON.parse(text);
       if (!window.confirm('Restore platform settings from this backup file?')) return;
-      const res = await api.post('/admin/settings/system/restore', { backup });
-      setSavedSettings(res.data.settings);
-      setFormSettings(JSON.parse(JSON.stringify(res.data.settings)));
+      const res = await adminService.updateSettingsSection('general', backup.general || backup);
+      setSavedSettings(res.settings);
+      setFormSettings(JSON.parse(JSON.stringify(res.settings)));
       toast.success('Settings restored from backup');
     } catch (err) {
       toast.error(getErrorMessage(err));

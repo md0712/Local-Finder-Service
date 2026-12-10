@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import api from '../../services/api';
+import { adminService } from '../../services/adminService';
 import Loader from '../../components/common/Loader';
 import { getErrorMessage } from '../../utils/helpers';
 
@@ -10,8 +10,8 @@ const ManageProviders = () => {
 
   const loadProviders = async () => {
     try {
-      const res = await api.get('/admin/providers');
-      setProviders(res.data.providers || []);
+      const res = await adminService.getProviders();
+      setProviders(res.providers || []);
     } catch {
       // ignore
     } finally {
@@ -25,7 +25,7 @@ const ManageProviders = () => {
 
   const updateVerification = async (id, verificationStatus) => {
     try {
-      await api.put(`/admin/providers/${id}/verify`, { verificationStatus });
+      await adminService.verifyProvider(id, verificationStatus);
       toast.success(`Provider ${verificationStatus}`);
       loadProviders();
     } catch (err) {

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import api from '../../services/api';
+import { adminService } from '../../services/adminService';
 import RatingStars from '../../components/reviews/RatingStars';
 import Loader from '../../components/common/Loader';
 
@@ -10,8 +10,8 @@ const ManageReviews = () => {
 
   const loadReviews = async () => {
     try {
-      const res = await api.get('/admin/reviews');
-      setReviews(res.data.reviews || []);
+      const res = await adminService.getReviews();
+      setReviews(res.reviews || []);
     } catch {
       // ignore
     } finally {
@@ -24,7 +24,7 @@ const ManageReviews = () => {
   }, []);
 
   const toggleVisibility = async (review) => {
-    await api.put(`/admin/reviews/${review._id}/moderate`, { isVisible: !review.isVisible });
+    await adminService.moderateReview(review._id, !review.isVisible);
     toast.success(`Review ${!review.isVisible ? 'published' : 'hidden'}`);
     loadReviews();
   };

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Users, ShieldCheck, Wrench, CalendarCheck, Wallet, Clock } from 'lucide-react';
-import api from '../../services/api';
+import { adminService } from '../../services/adminService';
 import Loader from '../../components/common/Loader';
 import BookingStatus from '../../components/booking/BookingStatus';
 import { formatCurrency } from '../../utils/formatCurrency';
@@ -11,9 +11,9 @@ const AdminDashboard = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api
-      .get('/admin/dashboard')
-      .then((res) => setData(res.data))
+    adminService
+      .getDashboard()
+      .then((res) => setData(res))
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
